@@ -21,8 +21,8 @@ import { badRequest, notFound } from './errors'
 const KEY_LENGTH = 64
 /** Default prefix for generated keys. */
 const KEY_PREFIX = 'klui_'
-/** Number of leading characters stored for identification. */
-const START_LENGTH = 6
+/** Number of leading characters stored for identification (includes prefix). */
+const START_LENGTH = 10
 
 /**
  * Hash an API key the same way Better Auth does:

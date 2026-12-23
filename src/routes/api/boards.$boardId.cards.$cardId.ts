@@ -13,7 +13,7 @@ import { errorResponse, parseBody, requireUser } from './-helpers'
 
 const patchCardSchema = z.object({
   title: z.string().min(1).optional(),
-  description: z.string().optional(),
+  description: z.string().nullable().optional(),
   columnId: z.string().min(1).optional(),
   position: z.string().optional(),
   tagIds: z.array(z.string()).optional(),

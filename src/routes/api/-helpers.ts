@@ -72,7 +72,9 @@ export async function parseBody<T>(
 
 /**
  * Convert a caught error into an appropriate JSON Response.
- * ServiceError maps to its status code; unknown errors become 500.
+ * ServiceError maps to its status code; unknown errors are logged
+ * server-side and returned as a generic 500 — raw DB/SQL error messages
+ * must never reach the client.
  */
 export function errorResponse(err: unknown): Response {
   if (err instanceof ServiceError) {
@@ -81,9 +83,10 @@ export function errorResponse(err: unknown): Response {
       { status: err.status },
     )
   }
-  const message = err instanceof Error ? err.message : 'Internal server error'
+  // Log the real error server-side for debugging, but never leak it.
+  console.error('[api] Unexpected error:', err)
   return Response.json(
-    { error: message } satisfies ErrorBody,
+    { error: 'Internal server error' } satisfies ErrorBody,
     { status: 500 },
   )
 }

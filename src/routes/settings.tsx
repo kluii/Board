@@ -351,8 +351,7 @@ function SettingsPage() {
                       {key.name ?? 'Unnamed key'}
                     </p>
                     <p className="mt-0.5 font-mono text-xs text-[var(--color-muted)]">
-                      {key.prefix}
-                      {key.start ? `…${key.start}` : ''}
+                      {key.start ? `${key.start}…` : (key.prefix ?? '')}
                     </p>
                     <p className="mt-0.5 text-xs text-[var(--color-muted)]">
                       Created{' '}

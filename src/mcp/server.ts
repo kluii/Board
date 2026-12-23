@@ -98,7 +98,11 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       inputSchema: {
         boardId: z.string().describe('The board ID'),
         title: z.string().optional().describe('New title'),
-        description: z.string().optional().describe('New description'),
+        description: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('New description (null clears it)'),
       },
     },
     async ({ boardId, title, description }) => {
@@ -272,7 +276,11 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         boardId: z.string().describe('The board ID'),
         cardId: z.string().describe('The card ID'),
         title: z.string().optional().describe('New title'),
-        description: z.string().optional().describe('New markdown description'),
+        description: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('New markdown description (null clears it)'),
         columnId: z.string().optional().describe('Move to a different column'),
         position: z.string().optional().describe('New fractional rank position'),
         tagIds: z
@@ -544,7 +552,8 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
         { status: err.status },
       )
     }
-    const message = err instanceof Error ? err.message : 'Internal server error'
-    return Response.json({ error: message }, { status: 500 })
+    // Log the real error server-side; never leak raw DB/SQL messages.
+    console.error('[mcp] Unexpected error:', err)
+    return Response.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

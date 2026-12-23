@@ -17,7 +17,7 @@ import { errorResponse, parseBody, requireUser } from './-helpers'
 
 const patchBoardSchema = z.object({
   title: z.string().min(1).optional(),
-  description: z.string().optional(),
+  description: z.string().nullable().optional(),
 })
 
 export const Route = createFileRoute('/api/boards/$boardId')({
