@@ -459,6 +459,55 @@ export function createMcpServer(user: ResolvedUser): McpServer {
 }
 
 /**
+ * Close the MCP server once the response body has been fully consumed.
+ *
+ * The streamable transport replies with a `text/event-stream` body that is
+ * still being produced when `handleRequest` resolves. Closing the server in a
+ * `finally` block would terminate that stream before the client reads it, so
+ * the close is deferred until the body ends or the client disconnects.
+ *
+ * @param response - The transport response to wrap.
+ * @param close - Cleanup callback invoked exactly once.
+ * @returns A response whose body closes the server on completion.
+ */
+function closeAfterResponse(
+  response: Response,
+  close: () => void,
+): Response {
+  if (!response.body) {
+    close()
+    return response
+  }
+
+  const reader = response.body.getReader()
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read()
+        if (done) {
+          controller.close()
+          close()
+          return
+        }
+        controller.enqueue(value)
+      } catch (err) {
+        controller.error(err)
+        close()
+      }
+    },
+    cancel(reason) {
+      void reader.cancel(reason).finally(close)
+    },
+  })
+
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  })
+}
+
+/**
  * Handle an incoming MCP HTTP request.
  *
  * Authenticates via `resolveRequestUser`, creates a stateless MCP server
@@ -484,8 +533,11 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
   try {
     await server.connect(transport)
     const response = await transport.handleRequest(request)
-    return response
+    return closeAfterResponse(response, () => {
+      void server.close().catch(() => {})
+    })
   } catch (err) {
+    void server.close().catch(() => {})
     if (err instanceof ServiceError) {
       return Response.json(
         { error: err.message },
@@ -494,7 +546,5 @@ export async function handleMcpRequest(request: Request): Promise<Response> {
     }
     const message = err instanceof Error ? err.message : 'Internal server error'
     return Response.json({ error: message }, { status: 500 })
-  } finally {
-    await server.close().catch(() => {})
   }
 }
