@@ -345,7 +345,7 @@ export async function createBoard(
 export async function updateBoard(
   boardId: string,
   user: ResolvedUser,
-  input: { title?: string; description?: string },
+  input: { title?: string; description?: string | null },
 ): Promise<BoardDTO> {
   await assertBoardExists(boardId)
   await assertCanManage(boardId, user)

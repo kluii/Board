@@ -232,7 +232,7 @@ export async function updateCard(
   user: ResolvedUser,
   input: {
     title?: string
-    description?: string
+    description?: string | null
     columnId?: string
     position?: string
     tagIds?: string[]
