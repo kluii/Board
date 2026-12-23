@@ -6,10 +6,12 @@
  */
 
 import { useState, useEffect } from 'react'
-import { Trash2, UserPlus } from 'lucide-react'
+import { Trash2, UserPlus, Download } from 'lucide-react'
 import type { BoardDTO, BoardMemberDTO, BoardRole } from '~/types/kanban'
 import { Modal, ConfirmDialog } from '~/components/Modal'
 import { Avatar } from '~/components/Avatar'
+import { exportBoard } from '~/lib/api-client'
+import { useToast } from '~/components/Toast'
 
 interface BoardSettingsModalProps {
   board: BoardDTO
@@ -50,6 +52,7 @@ export function BoardSettingsModal({
   onUpdateMember,
   onRemoveMember,
 }: BoardSettingsModalProps) {
+  const { toast } = useToast()
   const [tab, setTab] = useState<'members' | 'settings'>('members')
   const [title, setTitle] = useState(board.title)
   const [description, setDescription] = useState(board.description ?? '')
@@ -91,6 +94,15 @@ export function BoardSettingsModal({
     setError(null)
     onAddMember(email, newMemberRole)
     setNewMemberEmail('')
+  }
+
+  const handleExport = async () => {
+    try {
+      await exportBoard(board.id)
+      toast('Board exported', 'success')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Export failed', 'error')
+    }
   }
 
   const memberToRemove = confirmRemoveUserId
@@ -302,6 +314,21 @@ export function BoardSettingsModal({
                 </button>
               </div>
             )}
+
+            {/* Export */}
+            <div className="rounded-lg border border-[var(--color-border)] p-4">
+              <p className="mb-3 text-sm font-medium text-[var(--color-fg-muted)]">
+                Export
+              </p>
+              <button
+                type="button"
+                onClick={handleExport}
+                className="flex items-center gap-2 rounded-lg border border-[var(--color-border-strong)] px-4 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+              >
+                <Download size={15} />
+                Export JSON
+              </button>
+            </div>
 
             {/* Danger zone */}
             {isOwner && (

@@ -5,14 +5,15 @@
  * Redirects to /login when unauthenticated.
  */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { Plus, Upload } from 'lucide-react'
 import { Navbar } from '~/components/Navbar'
 import { AvatarStack } from '~/components/Avatar'
 import { NewBoardModal } from '~/components/NewBoardModal'
-import { getMe, listBoards } from '~/lib/api-client'
+import { useToast } from '~/components/Toast'
+import { getMe, listBoards, importBoard } from '~/lib/api-client'
 import { authClient } from '~/lib/auth-client'
 import type { BoardRole } from '~/types/kanban'
 
@@ -40,7 +41,9 @@ function RoleBadge({ role }: { role: BoardRole }) {
 
 function DashboardPage() {
   const navigate = useNavigate()
+  const { toast } = useToast()
   const [newBoardOpen, setNewBoardOpen] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const { data: session, isPending: sessionPending } =
     authClient.useSession()
@@ -70,6 +73,31 @@ function DashboardPage() {
     }
   }, [sessionPending, session, navigate])
 
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    e.target.value = ''
+
+    try {
+      const text = await file.text()
+      const payload = JSON.parse(text)
+      const result = await importBoard(payload)
+      toast('Board imported', 'success')
+      navigate({
+        to: '/boards/$ownerSlug/$boardSlug',
+        params: {
+          ownerSlug: result.board.ownerSlug,
+          boardSlug: result.board.slug,
+        },
+      })
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : 'Invalid JSON file',
+        'error',
+      )
+    }
+  }
+
   if (!sessionPending && !session) {
     return null
   }
@@ -90,14 +118,31 @@ function DashboardPage() {
               {boards?.length ?? 0} board{boards?.length === 1 ? '' : 's'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setNewBoardOpen(true)}
-            className="flex items-center gap-2 rounded-lg bg-[var(--color-fg)] px-4 py-2.5 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 transition-opacity"
-          >
-            <Plus size={16} />
-            New Board
-          </button>
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center gap-2 rounded-lg border border-[var(--color-border-strong)] px-4 py-2.5 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+            >
+              <Upload size={16} />
+              Import JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => setNewBoardOpen(true)}
+              className="flex items-center gap-2 rounded-lg bg-[var(--color-fg)] px-4 py-2.5 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 transition-opacity"
+            >
+              <Plus size={16} />
+              New Board
+            </button>
+          </div>
         </div>
 
         {boardsError ? (

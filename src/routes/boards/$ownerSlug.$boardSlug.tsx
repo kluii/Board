@@ -17,19 +17,22 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query'
-import { Settings, Users } from 'lucide-react'
+import { Settings, Users, Filter, Search, X, Activity } from 'lucide-react'
 import { Navbar } from '~/components/Navbar'
-import { AvatarStack } from '~/components/Avatar'
+import { AvatarStack, Avatar } from '~/components/Avatar'
 import { TagBadge } from '~/components/TagBadge'
 import { KanbanBoard } from '~/components/KanbanBoard'
 import { CardModal } from '~/components/CardModal'
 import { BoardSettingsModal } from '~/components/BoardSettingsModal'
+import { ActivitySidebar } from '~/components/ActivitySidebar'
 import { useToast } from '~/components/Toast'
 import { useBoardEvents } from '~/hooks/use-board-events'
 import {
   computeMoveRank,
   computeCrossColumnRank,
   filterCardsByTags,
+  filterCardsByAssignees,
+  filterCardsBySearch,
 } from '~/hooks/dnd-utils'
 import { compareRanks } from '~/lib/lexorank'
 import { getPermissions } from '~/lib/permissions'
@@ -58,6 +61,9 @@ export const Route = createFileRoute('/boards/$ownerSlug/$boardSlug')({
   component: BoardPage,
 })
 
+/** Special assignee filter value matching cards with no assignees. */
+const UNASSIGNED = '__unassigned__'
+
 function BoardPage() {
   const { ownerSlug, boardSlug } = Route.useParams()
   const navigate = useNavigate()
@@ -67,8 +73,15 @@ function BoardPage() {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [activeTagIds, setActiveTagIds] = useState<Set<string>>(new Set())
+  const [activeAssigneeIds, setActiveAssigneeIds] = useState<Set<string>>(new Set())
+  const [searchQuery, setSearchQuery] = useState('')
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [activityOpen, setActivityOpen] = useState(false)
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleValue, setTitleValue] = useState('')
+
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const filterRef = useRef<HTMLDivElement>(null)
 
   const { data: session, isPending: sessionPending } =
     authClient.useSession()
@@ -93,6 +106,7 @@ function BoardPage() {
   const boardId = boardData?.board.id
 
   // SSE: invalidate board query on remote events — but never mid-drag.
+  // Also invalidates the activity log so the changelog updates live.
   const isDraggingRef = useRef(false)
   const pendingRefetchRef = useRef(false)
 
@@ -102,7 +116,10 @@ function BoardPage() {
       return
     }
     queryClient.invalidateQueries({ queryKey: boardQueryKey })
-  }, [queryClient, boardQueryKey])
+    if (boardId) {
+      queryClient.invalidateQueries({ queryKey: ['board-activity', boardId] })
+    }
+  }, [queryClient, boardQueryKey, boardId])
 
   const handleDraggingChange = useCallback(
     (dragging: boolean) => {
@@ -110,15 +127,42 @@ function BoardPage() {
       if (!dragging && pendingRefetchRef.current) {
         pendingRefetchRef.current = false
         queryClient.invalidateQueries({ queryKey: boardQueryKey })
+        if (boardId) {
+          queryClient.invalidateQueries({ queryKey: ['board-activity', boardId] })
+        }
       }
     },
-    [queryClient, boardQueryKey],
+    [queryClient, boardQueryKey, boardId],
   )
 
-  const sseConnected = useBoardEvents(
+  useBoardEvents(
     session && boardId ? boardId : null,
     handleBoardEvent,
   )
+
+  // Cmd/Ctrl+K focuses the search input.
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
+
+  // Close filter popover on outside click.
+  useEffect(() => {
+    if (!filterOpen) return
+    const handler = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [filterOpen])
 
   // Redirect to login when unauthenticated.
   useEffect(() => {
@@ -156,8 +200,33 @@ function BoardPage() {
     image: m.image ?? null,
   }))
 
-  // Filter cards by active tags.
-  const filteredCards = filterCardsByTags(cards, activeTagIds)
+  // Map of userId -> display name for search matching on assignee names.
+  const assigneeNameMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const m of members) {
+      map.set(m.userId, m.userName ?? 'Unknown')
+    }
+    return map
+  }, [members])
+
+  // Combined filtering: search query + tag filters + assignee filters.
+  const filteredCards = useMemo(() => {
+    let result = cards
+    result = filterCardsBySearch(result, searchQuery, assigneeNameMap)
+    result = filterCardsByTags(result, activeTagIds)
+    result = filterCardsByAssignees(result, activeAssigneeIds)
+    return result
+  }, [cards, searchQuery, assigneeNameMap, activeTagIds, activeAssigneeIds])
+
+  const activeFilterCount = activeTagIds.size + activeAssigneeIds.size
+  const isFiltered =
+    activeFilterCount > 0 || searchQuery.trim().length > 0
+
+  const resetFilters = useCallback(() => {
+    setActiveTagIds(new Set())
+    setActiveAssigneeIds(new Set())
+    setSearchQuery('')
+  }, [])
 
   // -------------------------------------------------------------------------
   // Mutations (all hooks must run before any conditional return)
@@ -533,6 +602,18 @@ function BoardPage() {
     })
   }
 
+  const toggleAssigneeFilter = (userId: string) => {
+    setActiveAssigneeIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(userId)) {
+        next.delete(userId)
+      } else {
+        next.add(userId)
+      }
+      return next
+    })
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-[var(--color-bg)]">
       <Navbar
@@ -540,143 +621,276 @@ function BoardPage() {
         breadcrumb={[{ label: board.title }]}
       />
 
-      {/* Board header */}
-      <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
-        <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-4">
-          <div className="flex items-center justify-between gap-4 flex-wrap">
-            <div className="flex items-center gap-4 min-w-0">
-              {/* Editable title */}
-              {editingTitle && perms.canManageBoard ? (
-                <input
-                  type="text"
-                  value={titleValue}
-                  onChange={(e) => setTitleValue(e.target.value)}
-                  onBlur={handleTitleSubmit}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleTitleSubmit()
-                    if (e.key === 'Escape') setEditingTitle(false)
-                  }}
-                  autoFocus
-                  className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3 py-1.5 text-xl font-semibold text-[var(--color-fg)] outline-none focus:border-[var(--color-fg-muted)]"
-                />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (perms.canManageBoard) {
-                      setTitleValue(board.title)
-                      setEditingTitle(true)
-                    }
-                  }}
-                  className={`text-xl font-semibold text-[var(--color-fg)] truncate ${
-                    perms.canManageBoard
-                      ? 'hover:underline underline-offset-4 cursor-text'
-                      : ''
-                  }`}
-                >
-                  {board.title}
-                </button>
-              )}
+      <div className="flex flex-1 min-h-0">
+        {/* Main column: header + canvas */}
+        <div className="flex flex-1 flex-col min-w-0">
+          {/* Board header */}
+          <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
+            <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-4">
+              <div className="flex items-center justify-between gap-4 flex-wrap">
+                <div className="flex items-center gap-4 min-w-0">
+                  {/* Editable title */}
+                  {editingTitle && perms.canManageBoard ? (
+                    <input
+                      type="text"
+                      value={titleValue}
+                      onChange={(e) => setTitleValue(e.target.value)}
+                      onBlur={handleTitleSubmit}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleTitleSubmit()
+                        if (e.key === 'Escape') setEditingTitle(false)
+                      }}
+                      autoFocus
+                      className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3 py-1.5 text-xl font-semibold text-[var(--color-fg)] outline-none focus:border-[var(--color-fg-muted)]"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (perms.canManageBoard) {
+                          setTitleValue(board.title)
+                          setEditingTitle(true)
+                        }
+                      }}
+                      className={`text-xl font-semibold text-[var(--color-fg)] truncate ${
+                        perms.canManageBoard
+                          ? 'hover:underline underline-offset-4 cursor-text'
+                          : ''
+                      }`}
+                    >
+                      {board.title}
+                    </button>
+                  )}
+                </div>
 
-              {/* SSE indicator */}
-              <div
-                className="flex items-center gap-1.5"
-                title={sseConnected ? 'Live updates connected' : 'Reconnecting…'}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full transition-colors ${
-                    sseConnected
-                      ? 'bg-[var(--color-fg)]'
-                      : 'bg-[var(--color-muted)] animate-pulse'
-                  }`}
-                />
-                <span className="text-xs text-[var(--color-muted)]">
-                  {sseConnected ? 'Live' : 'Offline'}
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* Search input */}
+                  <div className="relative">
+                    <Search
+                      size={14}
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-muted)]"
+                    />
+                    <input
+                      ref={searchInputRef}
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setSearchQuery('')
+                          searchInputRef.current?.blur()
+                        }
+                      }}
+                      placeholder="Search cards…"
+                      className="w-48 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] py-2 pl-9 pr-8 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-border-strong)] transition-colors"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--color-muted)] hover:text-[var(--color-fg)] transition-colors"
+                        aria-label="Clear search"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Member avatars */}
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--color-surface-raised)] transition-colors"
+                    title="View members"
+                  >
+                    <AvatarStack members={memberSummaries} size={26} max={5} />
+                    <Users size={15} className="text-[var(--color-muted)]" />
+                  </button>
+
+                  {/* Filter button with popover */}
+                  <div ref={filterRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setFilterOpen((v) => !v)}
+                      className="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                    >
+                      <Filter size={15} />
+                      Filter
+                      {activeFilterCount > 0 && (
+                        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-fg)] px-1 text-xs font-medium text-[var(--color-bg)]">
+                          {activeFilterCount}
+                        </span>
+                      )}
+                    </button>
+
+                    {filterOpen && (
+                      <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-lg">
+                        {/* Tags section */}
+                        {tags.length > 0 && (
+                          <div className="mb-4">
+                            <p className="mb-2 text-xs font-medium text-[var(--color-muted)]">
+                              Tags
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {tags.map((tag) => (
+                                <TagBadge
+                                  key={tag.id}
+                                  name={tag.name}
+                                  pattern={tag.pattern}
+                                  color={tag.color}
+                                  active={activeTagIds.has(tag.id)}
+                                  onClick={() => toggleTagFilter(tag.id)}
+                                  size="sm"
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Assignees section */}
+                        <div className="mb-4">
+                          <p className="mb-2 text-xs font-medium text-[var(--color-muted)]">
+                            Assignees
+                          </p>
+                          <div className="space-y-1">
+                            <button
+                              type="button"
+                              onClick={() => toggleAssigneeFilter(UNASSIGNED)}
+                              className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors ${
+                                activeAssigneeIds.has(UNASSIGNED)
+                                  ? 'bg-[var(--color-surface-raised)] text-[var(--color-fg)]'
+                                  : 'text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-raised)]'
+                              }`}
+                            >
+                              <span className="flex h-6 w-6 items-center justify-center rounded-full border border-dashed border-[var(--color-border-strong)] text-[10px] text-[var(--color-muted)]">
+                                ?
+                              </span>
+                              Unassigned
+                            </button>
+                            {memberSummaries.map((m) => (
+                              <button
+                                key={m.userId}
+                                type="button"
+                                onClick={() => toggleAssigneeFilter(m.userId)}
+                                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors ${
+                                  activeAssigneeIds.has(m.userId)
+                                    ? 'bg-[var(--color-surface-raised)] text-[var(--color-fg)]'
+                                    : 'text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-raised)]'
+                                }`}
+                              >
+                                <Avatar
+                                  userId={m.userId}
+                                  name={m.userName}
+                                  avatarSeed={m.avatarSeed}
+                                  image={m.image}
+                                  size={24}
+                                />
+                                {m.userName}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Clear filters */}
+                        {activeFilterCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTagIds(new Set())
+                              setActiveAssigneeIds(new Set())
+                            }}
+                            className="w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-xs font-medium text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                          >
+                            Clear filters
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Activity toggle */}
+                  <button
+                    type="button"
+                    onClick={() => setActivityOpen((v) => !v)}
+                    className={`flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors ${
+                      activityOpen
+                        ? 'border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] text-[var(--color-fg)]'
+                        : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)]'
+                    }`}
+                  >
+                    <Activity size={15} />
+                    Activity
+                  </button>
+
+                  {/* Board settings */}
+                  {perms.canManageBoard && (
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(true)}
+                      className="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                    >
+                      <Settings size={15} />
+                      Board Settings
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              {/* Member avatars */}
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--color-surface-raised)] transition-colors"
-                title="View members"
-              >
-                <AvatarStack members={memberSummaries} size={26} max={5} />
-                <Users size={15} className="text-[var(--color-muted)]" />
-              </button>
-
-              {/* Board settings */}
-              {perms.canManageBoard && (
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  className="flex items-center gap-2 rounded-lg border border-[var(--color-border-strong)] px-3.5 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
-                >
-                  <Settings size={15} />
-                  Board Settings
-                </button>
-              )}
             </div>
           </div>
 
-          {/* Tag filter bar */}
-          {tags.length > 0 && (
-            <div className="mt-3 flex items-center gap-2 flex-wrap">
-              <span className="text-xs text-[var(--color-muted)]">Filter:</span>
-              {tags.map((tag) => (
-                <TagBadge
-                  key={tag.id}
-                  name={tag.name}
-                  pattern={tag.pattern}
-                  color={tag.color}
-                  active={activeTagIds.has(tag.id)}
-                  onClick={() => toggleTagFilter(tag.id)}
-                  size="sm"
-                />
-              ))}
-              {activeTagIds.size > 0 && (
+          {/* Filter status banner */}
+          {isFiltered && (
+            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
+              <div className="mx-auto flex max-w-screen-2xl items-center justify-between px-4 sm:px-6 py-2">
+                <p className="text-xs text-[var(--color-muted)]">
+                  Showing {filteredCards.length} of {cards.length} cards
+                </p>
                 <button
                   type="button"
-                  onClick={() => setActiveTagIds(new Set())}
-                  className="text-xs text-[var(--color-muted)] hover:text-[var(--color-fg)] underline underline-offset-2 transition-colors"
+                  onClick={resetFilters}
+                  className="text-xs font-medium text-[var(--color-fg)] hover:underline underline-offset-2 transition-colors"
                 >
-                  Clear
+                  Reset
                 </button>
-              )}
+              </div>
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Kanban canvas */}
-      <div className="flex-1 overflow-x-auto">
-        <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-6">
-          <KanbanBoard
-            columns={sortedColumns}
-            cards={filteredCards}
-            tags={tags}
-            members={memberSummaries}
-            canWrite={perms.canWrite}
-            canManage={perms.canManageBoard}
-            onCardClick={(card) => setSelectedCardId(card.id)}
-            onColumnRename={(columnId, title) =>
-              updateColumnMutation.mutate({ columnId, patch: { title } })
-            }
-            onColumnDelete={(columnId) =>
-              deleteColumnMutation.mutate(columnId)
-            }
-            onCardQuickAdd={(columnId, title) =>
-              createCardMutation.mutate({ columnId, title })
-            }
-            onCardMove={handleCardMove}
-            onColumnMove={handleColumnMove}
-            onAddColumn={(title) => createColumnMutation.mutate(title)}
-            onDraggingChange={handleDraggingChange}
-          />
+          {/* Kanban canvas */}
+          <div className="flex-1 overflow-x-auto">
+            <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-6">
+              <KanbanBoard
+                columns={sortedColumns}
+                cards={filteredCards}
+                tags={tags}
+                members={memberSummaries}
+                canWrite={perms.canWrite && !isFiltered}
+                canManage={perms.canManageBoard}
+                onCardClick={(card) => setSelectedCardId(card.id)}
+                onColumnRename={(columnId, title) =>
+                  updateColumnMutation.mutate({ columnId, patch: { title } })
+                }
+                onColumnDelete={(columnId) =>
+                  deleteColumnMutation.mutate(columnId)
+                }
+                onCardQuickAdd={(columnId, title) =>
+                  createCardMutation.mutate({ columnId, title })
+                }
+                onCardMove={handleCardMove}
+                onColumnMove={handleColumnMove}
+                onAddColumn={(title) => createColumnMutation.mutate(title)}
+                onDraggingChange={handleDraggingChange}
+              />
+            </div>
+          </div>
         </div>
+
+        {/* Activity sidebar */}
+        <ActivitySidebar
+          boardId={boardId}
+          open={activityOpen}
+          onClose={() => setActivityOpen(false)}
+        />
       </div>
 
       {/* Card detail modal */}

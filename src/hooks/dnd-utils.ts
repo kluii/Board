@@ -171,6 +171,70 @@ export function filterCardsByTags<
 }
 
 /**
+ * Filter cards by active assignee ids. A card matches if it has ANY of the
+ * active assignees (OR semantics). Special value `'__unassigned__'` matches
+ * cards with no assignees. When no assignees are active, all cards match.
+ *
+ * @param cards - Cards with optional `assigneeIds` array.
+ * @param activeAssigneeIds - Set of user ids to filter by.
+ * @returns Filtered card list.
+ */
+export function filterCardsByAssignees<
+  T extends { assigneeIds?: string[] },
+>(cards: T[], activeAssigneeIds: Set<string>): T[] {
+  if (activeAssigneeIds.size === 0) return cards
+  return cards.filter((card) => {
+    const assignees = card.assigneeIds ?? []
+    for (const id of activeAssigneeIds) {
+      if (id === '__unassigned__') {
+        if (assignees.length === 0) return true
+      } else if (assignees.includes(id)) {
+        return true
+      }
+    }
+    return false
+  })
+}
+
+/**
+ * Filter cards by a search query string. Matches against card title,
+ * description, tag names, and assignee names (case-insensitive substring).
+ * Empty query matches all cards.
+ *
+ * @param cards - Cards to filter.
+ * @param query - Search query string.
+ * @param assigneeNameMap - Map of userId -> display name for assignee matching.
+ * @returns Filtered card list.
+ */
+export function filterCardsBySearch<
+  T extends {
+    title: string
+    description?: string | null
+    tags?: { name: string }[]
+    assigneeIds?: string[]
+  },
+>(
+  cards: T[],
+  query: string,
+  assigneeNameMap: Map<string, string>,
+): T[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return cards
+  return cards.filter((card) => {
+    if (card.title.toLowerCase().includes(q)) return true
+    if (card.description?.toLowerCase().includes(q)) return true
+    for (const tag of card.tags ?? []) {
+      if (tag.name.toLowerCase().includes(q)) return true
+    }
+    for (const assigneeId of card.assigneeIds ?? []) {
+      const name = assigneeNameMap.get(assigneeId)
+      if (name?.toLowerCase().includes(q)) return true
+    }
+    return false
+  })
+}
+
+/**
  * Compute the live drag-preview column remap for a dragged card.
  *
  * During an active drag, this determines which column the dragged card

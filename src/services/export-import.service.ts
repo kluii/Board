@@ -237,7 +237,7 @@ export async function importBoard(
     // 4. Create columns with fresh sequential lexoranks.
     let prevColRank: string | null = null
     for (const col of input.columns) {
-      const colRank = prevColRank === null ? initialRank() : rankAfter(prevColRank)
+      const colRank: string = prevColRank === null ? initialRank() : rankAfter(prevColRank)
       const colId = crypto.randomUUID()
       await tx.insert(columns).values({
         id: colId,
@@ -252,7 +252,7 @@ export async function importBoard(
       // 5. Create cards within this column with fresh sequential lexoranks.
       let prevCardRank: string | null = null
       for (const card of col.cards) {
-        const cardRank = prevCardRank === null ? initialRank() : rankAfter(prevCardRank)
+        const cardRank: string = prevCardRank === null ? initialRank() : rankAfter(prevCardRank)
         const cardId = crypto.randomUUID()
         await tx.insert(cards).values({
           id: cardId,
