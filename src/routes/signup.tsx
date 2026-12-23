@@ -86,6 +86,7 @@ function SignupPage() {
 
         {/* Form */}
         <form
+          method="post"
           onSubmit={handleSubmit}
           className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 space-y-4"
         >
@@ -104,6 +105,7 @@ function SignupPage() {
             </label>
             <input
               id="name"
+              name="name"
               type="text"
               required
               autoComplete="name"
@@ -123,6 +125,7 @@ function SignupPage() {
             </label>
             <input
               id="email"
+              name="email"
               type="email"
               required
               autoComplete="email"
@@ -142,6 +145,7 @@ function SignupPage() {
             </label>
             <input
               id="password"
+              name="password"
               type="password"
               required
               autoComplete="new-password"
