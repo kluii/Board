@@ -97,24 +97,68 @@ function getSignupLockClient(): postgres.Sql {
   return signupLockClient
 }
 
-/** Acquire the signup advisory lock on the dedicated connection. */
+// ---------------------------------------------------------------------------
+// In-process mutex + PG advisory lock
+//
+// The PG advisory lock alone is insufficient inside one Node process: all
+// signups share the same `max: 1` connection, so a second signup calling
+// `pg_advisory_lock` would queue on the same connection and a defensive
+// `pg_advisory_unlock` would release the first signup's held lock. The
+// in-process mutex serializes signups within this process; the PG advisory
+// lock serializes across processes.
+// ---------------------------------------------------------------------------
+
+let signupMutexTail: Promise<void> = Promise.resolve()
+let signupMutexRelease: (() => void) | null = null
+let signupPgLockHeld = false
+
+/**
+ * Acquire the signup serialization lock.
+ * Waits for the in-process mutex, then acquires the PG session advisory lock
+ * on the dedicated connection. Never calls `pg_advisory_unlock` here — the
+ * lock is only released by `releaseSignupLock` after it was acquired.
+ */
 async function acquireSignupLock(): Promise<void> {
+  // In-process mutex: chain onto the tail and wait for our turn.
+  let releaseMutex!: () => void
+  const myTurn = new Promise<void>((r) => {
+    releaseMutex = r
+  })
+  const prev = signupMutexTail
+  signupMutexTail = signupMutexTail.then(() => myTurn)
+  await prev
+
   const client = getSignupLockClient()
-  // Defensive: release any stale lock leaked by a prior failed attempt
-  // (e.g. the INSERT failed after `before` returned). With max:1 there is
-  // only ever one connection, so any leaked lock sits on this same connection.
-  await client`SELECT pg_advisory_unlock(${SIGNUP_ADVISORY_LOCK_ID})`.catch(
-    () => {},
-  )
-  await client`SELECT pg_advisory_lock(${SIGNUP_ADVISORY_LOCK_ID})`
+  try {
+    await client`SELECT pg_advisory_lock(${SIGNUP_ADVISORY_LOCK_ID})`
+    signupPgLockHeld = true
+    signupMutexRelease = releaseMutex
+  } catch (err) {
+    // PG lock acquisition failed — release the mutex so the queue advances.
+    releaseMutex()
+    throw err
+  }
 }
 
-/** Release the signup advisory lock. Safe to call when not held. */
+/**
+ * Release the signup serialization lock.
+ * Only releases the PG advisory lock if this process actually holds it,
+ * then frees the in-process mutex so the next signup can proceed.
+ * Safe to call when not held.
+ */
 async function releaseSignupLock(): Promise<void> {
-  const client = getSignupLockClient()
-  await client`SELECT pg_advisory_unlock(${SIGNUP_ADVISORY_LOCK_ID})`.catch(
-    () => {},
-  )
+  const releaseMutex = signupMutexRelease
+  signupMutexRelease = null
+
+  if (signupPgLockHeld) {
+    signupPgLockHeld = false
+    const client = getSignupLockClient()
+    await client`SELECT pg_advisory_unlock(${SIGNUP_ADVISORY_LOCK_ID})`.catch(
+      () => {},
+    )
+  }
+
+  releaseMutex?.()
 }
 
 // ---------------------------------------------------------------------------
@@ -273,3 +317,10 @@ export const auth = betterAuth({
 })
 
 export type Auth = typeof auth
+
+// Exported for unit testing the signup serialization lock.
+export {
+  acquireSignupLock,
+  releaseSignupLock,
+  SIGNUP_ADVISORY_LOCK_ID,
+}
