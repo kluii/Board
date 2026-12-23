@@ -1,0 +1,163 @@
+/**
+ * Shared domain contracts for Klui Board.
+ *
+ * These types are the frozen interface between Wave 1 (scaffold) and
+ * Wave 2 (feature workers). Do not change them without coordinating with
+ * all parallel workers.
+ */
+
+// ---------------------------------------------------------------------------
+// User & Auth
+// ---------------------------------------------------------------------------
+
+/** Server-wide user role. */
+export type UserRole = 'admin' | 'user'
+
+/** Public user DTO — safe to expose to any authenticated client. */
+export interface UserDTO {
+  id: string
+  name: string
+  email: string
+  role: UserRole
+  avatarSeed: string | null
+  createdAt: string
+}
+
+/** Result of resolving a request to its owning user (session or API key). */
+export interface ResolvedUser {
+  id: string
+  name: string
+  email: string
+  role: UserRole
+  avatarSeed: string | null
+}
+
+// ---------------------------------------------------------------------------
+// Board
+// ---------------------------------------------------------------------------
+
+/** Per-board membership role. */
+export type BoardRole = 'owner' | 'member' | 'viewer'
+
+export interface BoardDTO {
+  id: string
+  title: string
+  description: string | null
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface BoardMemberDTO {
+  boardId: string
+  userId: string
+  role: BoardRole
+  createdAt: string
+  /** Joined user display name. */
+  userName?: string
+  /** Joined user email. */
+  userEmail?: string
+}
+
+// ---------------------------------------------------------------------------
+// Column
+// ---------------------------------------------------------------------------
+
+export interface ColumnDTO {
+  id: string
+  boardId: string
+  title: string
+  /** Fractional rank for ordering within the board. */
+  position: string
+  createdAt: string
+  updatedAt: string
+}
+
+// ---------------------------------------------------------------------------
+// Card
+// ---------------------------------------------------------------------------
+
+export interface CardDTO {
+  id: string
+  boardId: string
+  columnId: string
+  title: string
+  /** Markdown body. */
+  description: string | null
+  /** Fractional rank for ordering within the column. */
+  position: string
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  /** Attached tags (populated by queries that join). */
+  tags?: TagDTO[]
+  /** Assigned user ids (populated by queries that join). */
+  assigneeIds?: string[]
+}
+
+// ---------------------------------------------------------------------------
+// Tag
+// ---------------------------------------------------------------------------
+
+/** Monochrome pattern used to distinguish tags without accent colors. */
+export type TagPattern = 'solid' | 'dashed' | 'dotted' | 'outline'
+
+export interface TagDTO {
+  id: string
+  boardId: string
+  name: string
+  pattern: TagPattern
+  createdAt: string
+}
+
+// ---------------------------------------------------------------------------
+// API Key
+// ---------------------------------------------------------------------------
+
+export interface ApiKeyDTO {
+  id: string
+  name: string | null
+  /** First few characters of the key, for identification in the UI. */
+  start: string | null
+  prefix: string | null
+  enabled: boolean
+  expiresAt: string | null
+  createdAt: string
+  lastRequest: string | null
+}
+
+// ---------------------------------------------------------------------------
+// SSE Events
+// ---------------------------------------------------------------------------
+
+/** Discriminated union of all real-time board events. */
+export type BoardEventPayload =
+  | { type: 'board.updated'; data: { board: BoardDTO } }
+  | { type: 'column.created'; data: { column: ColumnDTO } }
+  | { type: 'column.updated'; data: { column: ColumnDTO } }
+  | { type: 'column.deleted'; data: { columnId: string } }
+  | { type: 'card.created'; data: { card: CardDTO } }
+  | { type: 'card.updated'; data: { card: CardDTO } }
+  | { type: 'card.moved'; data: { cardId: string; fromColumnId: string; toColumnId: string; position: string } }
+  | { type: 'card.deleted'; data: { cardId: string; columnId: string } }
+  | { type: 'tag.created'; data: { tag: TagDTO } }
+  | { type: 'tag.deleted'; data: { tagId: string } }
+  | { type: 'member.added'; data: { member: BoardMemberDTO } }
+  | { type: 'member.removed'; data: { userId: string } }
+
+/** Envelope pushed over SSE and PostgreSQL NOTIFY. */
+export interface BoardEventEnvelope {
+  boardId: string
+  event: BoardEventPayload & { at: string }
+}
+
+// ---------------------------------------------------------------------------
+// API: public config
+// ---------------------------------------------------------------------------
+
+/** Response shape of `GET /api/config`. */
+export interface PublicConfigDTO {
+  allowSignup: boolean
+  winkfoldStyle: string
+  hasUsers: boolean
+}
