@@ -48,6 +48,28 @@ export interface BoardDTO {
   updatedAt: string
 }
 
+/** Board summary for list views — includes the caller's role and counts. */
+export interface BoardSummary extends BoardDTO {
+  /** The calling user's role on this board. */
+  role: BoardRole
+  /** Number of columns on the board. */
+  columnCount: number
+  /** Number of cards on the board. */
+  cardCount: number
+  /** Number of members on the board. */
+  memberCount: number
+}
+
+/** Full board detail — board plus all columns, cards, tags, and members. */
+export interface BoardDetail extends BoardDTO {
+  /** The calling user's role on this board. */
+  role: BoardRole
+  columns: ColumnDTO[]
+  cards: CardDTO[]
+  tags: TagDTO[]
+  members: BoardMemberDTO[]
+}
+
 export interface BoardMemberDTO {
   boardId: string
   userId: string
@@ -124,6 +146,15 @@ export interface ApiKeyDTO {
   expiresAt: string | null
   createdAt: string
   lastRequest: string | null
+}
+
+/** API key summary returned by list endpoints (no secret). */
+export type ApiKeySummary = ApiKeyDTO
+
+/** API key creation response — includes the plaintext secret (shown once). */
+export interface ApiKeyWithSecret extends ApiKeySummary {
+  /** Plaintext API key. Only returned at creation time. */
+  secret: string
 }
 
 // ---------------------------------------------------------------------------
