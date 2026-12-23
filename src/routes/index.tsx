@@ -127,8 +127,11 @@ function DashboardPage() {
             {boards.map((board) => (
               <Link
                 key={board.id}
-                to="/boards/$boardId"
-                params={{ boardId: board.id }}
+                to="/boards/$ownerSlug/$boardSlug"
+                params={{
+                  ownerSlug: board.ownerSlug,
+                  boardSlug: board.slug,
+                }}
                 className="group flex flex-col rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 hover:border-[var(--color-border-strong)] transition-colors"
               >
                 <div className="mb-3 flex items-start justify-between gap-2">
