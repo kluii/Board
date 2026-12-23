@@ -5,7 +5,7 @@
  * Redirects to /login when unauthenticated.
  */
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
@@ -59,8 +59,13 @@ function DashboardPage() {
   })
 
   // Redirect to login when unauthenticated.
+  useEffect(() => {
+    if (!sessionPending && !session) {
+      navigate({ to: '/login' })
+    }
+  }, [sessionPending, session, navigate])
+
   if (!sessionPending && !session) {
-    navigate({ to: '/login' })
     return null
   }
 

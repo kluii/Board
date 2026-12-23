@@ -7,7 +7,7 @@
  * feedback on drag-and-drop operations.
  */
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   useQuery,
@@ -93,23 +93,19 @@ function BoardPage() {
   )
 
   // Redirect to login when unauthenticated.
-  if (!sessionPending && !session) {
-    navigate({ to: '/login' })
-    return null
-  }
+  useEffect(() => {
+    if (!sessionPending && !session) {
+      navigate({ to: '/login' })
+    }
+  }, [sessionPending, session, navigate])
 
-  if (isLoading || !boardData) {
-    return (
-      <div className="min-h-screen bg-[var(--color-bg)]">
-        <Navbar user={me ?? null} />
-        <div className="flex items-center justify-center py-32">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-border-strong)] border-t-[var(--color-fg)]" />
-        </div>
-      </div>
-    )
-  }
-
-  const { board, columns, cards, tags, members, currentUserRole } = boardData
+  // Derived data with safe defaults so hooks below always run.
+  const board = boardData?.board
+  const columns = boardData?.columns ?? []
+  const cards = boardData?.cards ?? []
+  const tags = boardData?.tags ?? []
+  const members = boardData?.members ?? []
+  const currentUserRole = boardData?.currentUserRole
   const perms = getPermissions(currentUserRole, me?.role === 'admin')
 
   const sortedColumns = [...columns].sort((a, b) =>
@@ -126,7 +122,7 @@ function BoardPage() {
   const filteredCards = filterCardsByTags(cards, activeTagIds)
 
   // -------------------------------------------------------------------------
-  // Mutations
+  // Mutations (all hooks must run before any conditional return)
   // -------------------------------------------------------------------------
 
   const boardMutation = useMutation({
@@ -258,6 +254,25 @@ function BoardPage() {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
     },
   })
+
+  // -------------------------------------------------------------------------
+  // Conditional returns (after all hooks)
+  // -------------------------------------------------------------------------
+
+  if (!sessionPending && !session) {
+    return null
+  }
+
+  if (isLoading || !boardData || !board || !currentUserRole) {
+    return (
+      <div className="min-h-screen bg-[var(--color-bg)]">
+        <Navbar user={me ?? null} />
+        <div className="flex items-center justify-center py-32">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-border-strong)] border-t-[var(--color-fg)]" />
+        </div>
+      </div>
+    )
+  }
 
   // -------------------------------------------------------------------------
   // DnD Handlers (optimistic)

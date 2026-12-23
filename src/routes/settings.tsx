@@ -77,10 +77,11 @@ function SettingsPage() {
   }, [me])
 
   // Redirect to login when unauthenticated.
-  if (!sessionPending && !session) {
-    navigate({ to: '/login' })
-    return null
-  }
+  useEffect(() => {
+    if (!sessionPending && !session) {
+      navigate({ to: '/login' })
+    }
+  }, [sessionPending, session, navigate])
 
   const updateMeMutation = useMutation({
     mutationFn: updateMe,
@@ -106,6 +107,10 @@ function SettingsPage() {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] })
     },
   })
+
+  if (!sessionPending && !session) {
+    return null
+  }
 
   const handleSaveProfile = () => {
     updateMeMutation.mutate({
