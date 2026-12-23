@@ -1,0 +1,149 @@
+/**
+ * Login page — email + password form with link to Sign Up.
+ *
+ * The Sign Up link is hidden when the server reports `allowSignup: false`
+ * and at least one user exists. A clean notice is shown instead.
+ */
+
+import { useState } from 'react'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { authClient } from '~/lib/auth-client'
+import { getConfig } from '~/lib/api-client'
+
+export const Route = createFileRoute('/login')({
+  component: LoginPage,
+})
+
+function LoginPage() {
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const { data: config } = useQuery({
+    queryKey: ['config'],
+    queryFn: getConfig,
+    staleTime: Infinity,
+  })
+
+  const showSignupLink = config
+    ? config.allowSignup || !config.hasUsers
+    : true
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setLoading(true)
+
+    try {
+      const result = await authClient.signIn.email({ email, password })
+      if (result.error) {
+        setError(result.error.message ?? 'Invalid email or password')
+      } else {
+        navigate({ to: '/' })
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign in failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[var(--color-bg)] px-4">
+      <div className="w-full max-w-sm">
+        {/* Logo */}
+        <div className="mb-8 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--color-fg)] text-[var(--color-bg)] text-xl font-bold">
+            K
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-fg)]">
+            Klui Board
+          </h1>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">
+            Sign in to your account
+          </p>
+        </div>
+
+        {/* Form */}
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 space-y-4"
+        >
+          {error && (
+            <div className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] px-4 py-3 text-sm text-[var(--color-fg)]">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="email"
+              className="mb-1.5 block text-sm font-medium text-[var(--color-fg)]"
+            >
+              Email
+            </label>
+            <input
+              id="email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3.5 py-2.5 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-fg-muted)] transition-colors"
+              placeholder="you@example.com"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="password"
+              className="mb-1.5 block text-sm font-medium text-[var(--color-fg)]"
+            >
+              Password
+            </label>
+            <input
+              id="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3.5 py-2.5 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-fg-muted)] transition-colors"
+              placeholder="••••••••"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-lg bg-[var(--color-fg)] px-4 py-2.5 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+          >
+            {loading ? 'Signing in…' : 'Sign In'}
+          </button>
+        </form>
+
+        {/* Sign up link or disabled notice */}
+        <div className="mt-6 text-center text-sm">
+          {showSignupLink ? (
+            <p className="text-[var(--color-fg-muted)]">
+              No account?{' '}
+              <Link
+                to="/signup"
+                className="font-medium text-[var(--color-fg)] underline underline-offset-4 hover:opacity-80"
+              >
+                Sign up
+              </Link>
+            </p>
+          ) : (
+            <p className="text-[var(--color-muted)]">
+              Sign ups are disabled by the server administrator.
+            </p>
+          )}
+        </div>
+      </div>
+    </main>
+  )
+}

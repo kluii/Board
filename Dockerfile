@@ -33,6 +33,7 @@ RUN npm ci --omit=dev --no-audit --no-fund
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/drizzle ./drizzle
 COPY --from=builder /app/scripts/migrate.mjs ./scripts/migrate.mjs
+COPY --from=builder /app/scripts/serve.mjs ./scripts/serve.mjs
 COPY docker/entrypoint.sh ./entrypoint.sh
 RUN chmod +x ./entrypoint.sh
 
@@ -41,4 +42,4 @@ ENV PORT=3000
 ENV HOST=0.0.0.0
 
 ENTRYPOINT ["./entrypoint.sh"]
-CMD ["node", "dist/server/server.js"]
+CMD ["node", "scripts/serve.mjs"]

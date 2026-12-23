@@ -48,6 +48,30 @@ export interface BoardDTO {
   updatedAt: string
 }
 
+/** Board summary for list views — includes the caller's role and counts. */
+export interface BoardSummary extends BoardDTO {
+  /** The calling user's role on this board. */
+  role: BoardRole
+  /** Number of columns on the board. */
+  columnCount: number
+  /** Number of cards on the board. */
+  cardCount: number
+  /** Number of members on the board. */
+  memberCount: number
+  /** Board members, populated by list queries for avatar stacks. */
+  members?: BoardMemberDTO[]
+}
+
+/** Full board detail — board plus all columns, cards, tags, and members. */
+export interface BoardDetail extends BoardDTO {
+  /** The calling user's role on this board. */
+  role: BoardRole
+  columns: ColumnDTO[]
+  cards: CardDTO[]
+  tags: TagDTO[]
+  members: BoardMemberDTO[]
+}
+
 export interface BoardMemberDTO {
   boardId: string
   userId: string
@@ -126,6 +150,15 @@ export interface ApiKeyDTO {
   lastRequest: string | null
 }
 
+/** API key summary returned by list endpoints (no secret). */
+export type ApiKeySummary = ApiKeyDTO
+
+/** API key creation response — includes the plaintext secret (shown once). */
+export interface ApiKeyWithSecret extends ApiKeySummary {
+  /** Plaintext API key. Only returned at creation time. */
+  secret: string
+}
+
 // ---------------------------------------------------------------------------
 // SSE Events
 // ---------------------------------------------------------------------------
@@ -141,8 +174,10 @@ export type BoardEventPayload =
   | { type: 'card.moved'; data: { cardId: string; fromColumnId: string; toColumnId: string; position: string } }
   | { type: 'card.deleted'; data: { cardId: string; columnId: string } }
   | { type: 'tag.created'; data: { tag: TagDTO } }
+  | { type: 'tag.updated'; data: { tag: TagDTO } }
   | { type: 'tag.deleted'; data: { tagId: string } }
   | { type: 'member.added'; data: { member: BoardMemberDTO } }
+  | { type: 'member.updated'; data: { member: BoardMemberDTO } }
   | { type: 'member.removed'; data: { userId: string } }
 
 /** Envelope pushed over SSE and PostgreSQL NOTIFY. */

@@ -6,8 +6,9 @@ import {
   Scripts,
   createRootRouteWithContext,
 } from '@tanstack/react-router'
-import type { QueryClient } from '@tanstack/react-query'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import appCss from '~/styles/app.css?url'
+import { themeInitScript } from '~/hooks/use-theme'
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
@@ -23,21 +24,30 @@ export const Route = createRootRouteWithContext<{
       },
     ],
     links: [{ rel: 'stylesheet', href: appCss }],
+    scripts: [
+      {
+        // Apply persisted theme before first paint to prevent FOUC.
+        children: themeInitScript,
+      },
+    ],
   }),
   component: RootComponent,
 })
 
 function RootComponent() {
+  const { queryClient } = Route.useRouteContext()
   return (
-    <RootDocument>
-      <Outlet />
-    </RootDocument>
+    <QueryClientProvider client={queryClient}>
+      <RootDocument>
+        <Outlet />
+      </RootDocument>
+    </QueryClientProvider>
   )
 }
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
