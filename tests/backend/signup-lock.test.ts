@@ -4,15 +4,22 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 // Mocks — must be hoisted before imports that depend on them.
 // ---------------------------------------------------------------------------
 
-// Track every SQL call made through the dedicated lock client.
-const lockClientCalls: string[] = []
+// Shared mock state, hoisted so both the module mock and the tests can reach
+// it. `mockSql` is a vi.fn so tests can make specific SQL calls actually
+// reject (e.g. `mockRejectedValueOnce` on `pg_advisory_lock`).
+const { lockClientCalls, mockSql } = vi.hoisted(() => {
+  const lockClientCalls: string[] = []
+  const mockSql = vi.fn(
+    (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const query = strings.join('?')
+      lockClientCalls.push(query)
+      return Promise.resolve([])
+    },
+  )
+  return { lockClientCalls, mockSql }
+})
 
 vi.mock('postgres', () => {
-  const mockSql = (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const query = strings.join('?')
-    lockClientCalls.push(query)
-    return Promise.resolve([])
-  }
   const factory = vi.fn(() => mockSql)
   return { default: factory }
 })
@@ -59,11 +66,7 @@ vi.mock('@better-auth/api-key', () => ({
   apiKey: vi.fn(() => ({})),
 }))
 
-import {
-  acquireSignupLock,
-  releaseSignupLock,
-  SIGNUP_ADVISORY_LOCK_ID,
-} from '~/lib/auth'
+import { withSignupLock, SIGNUP_ADVISORY_LOCK_ID } from '~/lib/auth'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -75,56 +78,37 @@ function callsContaining(substr: string): string[] {
 
 beforeEach(() => {
   lockClientCalls.length = 0
+  mockSql.mockClear()
 })
 
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('signup serialization lock', () => {
-  it('never calls pg_advisory_unlock before acquiring the lock', async () => {
-    await acquireSignupLock()
-
-    const unlocks = callsContaining('pg_advisory_unlock')
-    const locks = callsContaining('pg_advisory_lock')
-
-    expect(locks.length).toBe(1)
-    expect(unlocks.length).toBe(0)
-
-    await releaseSignupLock()
-  })
-
-  it('releases the PG advisory lock only if it was acquired', async () => {
-    // Release without acquire — must be a no-op (no unlock call).
-    await releaseSignupLock()
-    expect(callsContaining('pg_advisory_unlock').length).toBe(0)
-
-    // Now acquire and release — exactly one unlock.
-    await acquireSignupLock()
-    await releaseSignupLock()
+describe('withSignupLock', () => {
+  it('returns the value produced by fn', async () => {
+    const result = await withSignupLock(async () => 'signup-ok')
+    expect(result).toBe('signup-ok')
+    expect(callsContaining('pg_advisory_lock').length).toBe(1)
     expect(callsContaining('pg_advisory_unlock').length).toBe(1)
   })
 
-  it('serializes concurrent acquirers through the in-process mutex', async () => {
+  it('serializes concurrent callers through the in-process mutex', async () => {
     const order: string[] = []
 
-    // First acquirer holds the lock.
-    const first = (async () => {
-      await acquireSignupLock()
+    // First caller holds the lock for a tick so the second queues up.
+    const first = withSignupLock(async () => {
       order.push('first-acquired')
-      // Hold for a tick to let the second caller queue up.
       await new Promise((r) => setTimeout(r, 20))
       order.push('first-releasing')
-      await releaseSignupLock()
-    })()
+    })
 
-    // Second acquirer must wait for the first to release.
+    // Second caller must wait for the first to release.
     const second = (async () => {
-      // Give the first a head start.
       await new Promise((r) => setTimeout(r, 5))
-      await acquireSignupLock()
-      order.push('second-acquired')
-      await releaseSignupLock()
+      await withSignupLock(async () => {
+        order.push('second-acquired')
+      })
     })()
 
     await Promise.all([first, second])
@@ -137,27 +121,69 @@ describe('signup serialization lock', () => {
     ])
   })
 
-  it('releases the mutex even when the PG lock acquisition throws', async () => {
-    // This test verifies the mutex doesn't deadlock on PG errors.
-    // We acquire and release cleanly — if the mutex leaked on error,
-    // subsequent acquires would hang forever.
-    await acquireSignupLock()
-    await releaseSignupLock()
-    await acquireSignupLock()
-    await releaseSignupLock()
+  it('rejects and releases the mutex when the PG lock acquisition throws', async () => {
+    // Make pg_advisory_lock ACTUALLY reject this time.
+    mockSql.mockRejectedValueOnce(new Error('pg_advisory_lock failed'))
 
-    // Two full acquire/release cycles completed without hanging.
+    let fnRan = false
+    await expect(
+      withSignupLock(async () => {
+        fnRan = true
+      }),
+    ).rejects.toThrow('pg_advisory_lock failed')
+
+    // fn never ran, and no unlock: the PG lock was never acquired.
+    expect(fnRan).toBe(false)
+    expect(callsContaining('pg_advisory_unlock').length).toBe(0)
+
+    // The mutex was released: the next caller succeeds instead of hanging.
+    const result = await withSignupLock(async () => 'ok')
+    expect(result).toBe('ok')
+    expect(callsContaining('pg_advisory_lock').length).toBe(1)
+    expect(callsContaining('pg_advisory_unlock').length).toBe(1)
+  })
+
+  it('unlocks PG and releases the mutex when fn throws', async () => {
+    // e.g. duplicate email INSERT failing inside the handler.
+    const boom = new Error('duplicate key value violates unique constraint')
+
+    await expect(
+      withSignupLock(async () => {
+        throw boom
+      }),
+    ).rejects.toBe(boom)
+
+    // The PG lock was acquired and unlocked around the failing fn.
+    expect(callsContaining('pg_advisory_lock').length).toBe(1)
+    expect(callsContaining('pg_advisory_unlock').length).toBe(1)
+
+    // The mutex was released: the next caller succeeds instead of hanging.
+    const result = await withSignupLock(async () => 'ok')
+    expect(result).toBe('ok')
     expect(callsContaining('pg_advisory_lock').length).toBe(2)
     expect(callsContaining('pg_advisory_unlock').length).toBe(2)
   })
 
+  it('swallows PG unlock errors so cleanup never masks the original error', async () => {
+    const boom = new Error('duplicate email')
+
+    await expect(
+      withSignupLock(async () => {
+        // Make the upcoming pg_advisory_unlock reject.
+        mockSql.mockRejectedValueOnce(new Error('unlock failed'))
+        throw boom
+      }),
+    ).rejects.toBe(boom)
+
+    // The mutex was still released: the next caller succeeds.
+    const result = await withSignupLock(async () => 'ok')
+    expect(result).toBe('ok')
+  })
+
   it('uses the correct advisory lock ID', async () => {
-    await acquireSignupLock()
-    const locks = callsContaining('pg_advisory_lock')
-    expect(locks.length).toBe(1)
-    // The lock ID should appear in the query values, not the SQL string.
-    // Our mock joins with '?', so we just verify the function was called.
     expect(SIGNUP_ADVISORY_LOCK_ID).toBe(0x4b6c7549)
-    await releaseSignupLock()
+    await withSignupLock(async () => {})
+    expect(callsContaining('pg_advisory_lock').length).toBe(1)
+    expect(callsContaining('pg_advisory_unlock').length).toBe(1)
   })
 })
