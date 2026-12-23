@@ -282,7 +282,8 @@ export const cards = pgTable(
 /**
  * A tag that can be attached to cards within a board.
  * `pattern` provides a monochrome visual distinction (`solid`, `dashed`,
- * `dotted`, `outline`) since the palette has no accent colors.
+ * `dotted`, `outline`). `color` is an optional accent from the curated
+ * TAG_COLORS palette — null means monochrome (the default).
  * Tag names are unique per board.
  */
 export const tags = pgTable(
@@ -298,6 +299,7 @@ export const tags = pgTable(
     })
       .notNull()
       .default('solid'),
+    color: text('color'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

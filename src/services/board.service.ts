@@ -61,6 +61,7 @@ function toTagDTO(row: typeof tags.$inferSelect): TagDTO {
     boardId: row.boardId,
     name: row.name,
     pattern: row.pattern,
+    color: row.color as TagDTO['color'],
     createdAt: row.createdAt.toISOString(),
   }
 }

@@ -425,10 +425,15 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .enum(['solid', 'dashed', 'dotted', 'outline'])
           .optional()
           .describe('Visual pattern (default: solid)'),
+        color: z
+          .enum(['red', 'orange', 'amber', 'emerald', 'teal', 'sky', 'indigo', 'violet', 'pink'])
+          .nullable()
+          .optional()
+          .describe('Optional accent color (null = monochrome)'),
       },
     },
-    safeToolHandler(async ({ boardId, name, pattern }) => {
-      const tag = await tagService.createTag(boardId, user, { name, pattern })
+    safeToolHandler(async ({ boardId, name, pattern, color }) => {
+      const tag = await tagService.createTag(boardId, user, { name, pattern, color })
       return {
         content: [{ type: 'text', text: JSON.stringify({ tag }, null, 2) }],
       }
@@ -438,7 +443,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
   server.registerTool(
     'update_tag',
     {
-      description: 'Update a tag name or pattern.',
+      description: 'Update a tag name, pattern, or color.',
       inputSchema: {
         boardId: z.string().describe('The board ID'),
         tagId: z.string().describe('The tag ID'),
@@ -447,12 +452,18 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .enum(['solid', 'dashed', 'dotted', 'outline'])
           .optional()
           .describe('New visual pattern'),
+        color: z
+          .enum(['red', 'orange', 'amber', 'emerald', 'teal', 'sky', 'indigo', 'violet', 'pink'])
+          .nullable()
+          .optional()
+          .describe('New accent color (null clears to monochrome)'),
       },
     },
-    safeToolHandler(async ({ boardId, tagId, name, pattern }) => {
+    safeToolHandler(async ({ boardId, tagId, name, pattern, color }) => {
       const tag = await tagService.updateTag(boardId, tagId, user, {
         name,
         pattern,
+        color,
       })
       return {
         content: [{ type: 'text', text: JSON.stringify({ tag }, null, 2) }],

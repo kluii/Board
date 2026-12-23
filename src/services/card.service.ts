@@ -69,6 +69,7 @@ async function getCardRelations(
       boardId: r.tag.boardId,
       name: r.tag.name,
       pattern: r.tag.pattern,
+      color: r.tag.color as TagDTO['color'],
       createdAt: r.tag.createdAt.toISOString(),
     })),
     assigneeIds: assigneeRows.map((r) => r.userId),

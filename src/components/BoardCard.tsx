@@ -110,7 +110,7 @@ export function BoardCard({
       {...listeners}
       onClick={onClick}
       onKeyDown={handleKeyDown}
-      className={`group rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 shadow-sm hover:border-[var(--color-border-strong)] hover:shadow-md transition-all ${
+      className={`group rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 shadow-sm hover:border-[var(--color-border-strong)] hover:shadow-md transition-[border-color,box-shadow] ${
         dragDisabled ? '' : 'cursor-grab active:cursor-grabbing'
       } ${onClick ? 'cursor-pointer' : ''}`}
     >
@@ -122,6 +122,7 @@ export function BoardCard({
               key={tag.id}
               name={tag.name}
               pattern={tag.pattern}
+              color={tag.color}
               size="sm"
             />
           ))}
@@ -191,6 +192,7 @@ export function BoardCardOverlay({
               key={tag.id}
               name={tag.name}
               pattern={tag.pattern}
+              color={tag.color}
               size="sm"
             />
           ))}

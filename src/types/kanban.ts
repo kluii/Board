@@ -131,11 +131,32 @@ export interface CardDTO {
 /** Monochrome pattern used to distinguish tags without accent colors. */
 export type TagPattern = 'solid' | 'dashed' | 'dotted' | 'outline'
 
+/**
+ * Curated accent colors for tag pills. Each preset is tuned to stay legible
+ * in both dark and light mode: a translucent tint background, a crisp tinted
+ * border, and readable tinted text. `null` means monochrome (the default).
+ */
+export const TAG_COLORS = [
+  'red',
+  'orange',
+  'amber',
+  'emerald',
+  'teal',
+  'sky',
+  'indigo',
+  'violet',
+  'pink',
+] as const
+
+export type TagColor = (typeof TAG_COLORS)[number]
+
 export interface TagDTO {
   id: string
   boardId: string
   name: string
   pattern: TagPattern
+  /** Optional accent color — null renders the monochrome default. */
+  color: TagColor | null
   createdAt: string
 }
 

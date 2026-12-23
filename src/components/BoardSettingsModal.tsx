@@ -143,7 +143,7 @@ export function BoardSettingsModal({
             {/* Add member form (owner only) */}
             {isOwner && (
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
-                <p className="mb-3 text-xs font-medium uppercase tracking-wider text-[var(--color-muted)]">
+                <p className="mb-3 text-sm font-medium text-[var(--color-fg-muted)]">
                   Add Member
                 </p>
                 <div className="flex gap-2">
@@ -260,7 +260,7 @@ export function BoardSettingsModal({
             <div>
               <label
                 htmlFor="settings-title"
-                className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--color-muted)]"
+                className="mb-1.5 block text-sm font-medium text-[var(--color-fg-muted)]"
               >
                 Board Title
               </label>
@@ -277,7 +277,7 @@ export function BoardSettingsModal({
             <div>
               <label
                 htmlFor="settings-description"
-                className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--color-muted)]"
+                className="mb-1.5 block text-sm font-medium text-[var(--color-fg-muted)]"
               >
                 Description
               </label>
@@ -306,7 +306,7 @@ export function BoardSettingsModal({
             {/* Danger zone */}
             {isOwner && (
               <div className="rounded-lg border border-red-600/30 p-4">
-                <p className="mb-3 text-xs font-medium uppercase tracking-wider text-red-600 dark:text-red-500">
+                <p className="mb-3 text-sm font-medium text-red-600 dark:text-red-500">
                   Danger Zone
                 </p>
                 <button

@@ -395,6 +395,7 @@ describe('BoardEventPayload event types', () => {
           boardId: 'b1',
           name: 'bug',
           pattern: 'solid',
+          color: null,
           createdAt: '2024-01-01T00:00:00Z',
         },
       },

@@ -434,7 +434,7 @@ function SettingsPage() {
 
               {/* MCP config snippet */}
               <div className="mt-4">
-                <p className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--color-muted)]">
+                <p className="mb-2 text-sm font-medium text-[var(--color-fg-muted)]">
                   MCP Config
                 </p>
                 <pre className="overflow-x-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4 font-mono text-xs text-[var(--color-fg-muted)]">

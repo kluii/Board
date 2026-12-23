@@ -46,9 +46,10 @@ import {
   updateCard,
   deleteCard,
   createTag,
+  updateTag,
   type BoardDetailDTO,
 } from '~/lib/api-client'
-import type { CardDTO, TagDTO, TagPattern } from '~/types/kanban'
+import type { CardDTO, TagDTO, TagPattern, TagColor } from '~/types/kanban'
 
 export const Route = createFileRoute('/boards/$boardId')({
   component: BoardPage,
@@ -364,14 +365,26 @@ function BoardPage() {
   })
 
   const createTagMutation = useMutation({
-    mutationFn: ({ name, pattern }: { name: string; pattern: TagPattern }) =>
-      createTag(boardId, { name, pattern }),
+    mutationFn: ({ name, pattern, color }: { name: string; pattern: TagPattern; color: TagColor | null }) =>
+      createTag(boardId, { name, pattern, color }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
       toast('Tag created', 'success')
     },
     onError: (err) => {
       toast(err instanceof Error ? err.message : 'Failed to create tag', 'error')
+    },
+  })
+
+  const updateTagMutation = useMutation({
+    mutationFn: ({ tagId, patch }: { tagId: string; patch: { color?: TagColor | null } }) =>
+      updateTag(boardId, tagId, patch),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Tag updated', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to update tag', 'error')
     },
   })
 
@@ -485,8 +498,12 @@ function BoardPage() {
     deleteCardMutation.mutate(selectedCard.id)
   }
 
-  const handleCreateTag = (name: string, pattern: TagPattern) => {
-    createTagMutation.mutate({ name, pattern })
+  const handleCreateTag = (name: string, pattern: TagPattern, color: TagColor | null) => {
+    createTagMutation.mutate({ name, pattern, color })
+  }
+
+  const handleUpdateTag = (tagId: string, patch: { color?: TagColor | null }) => {
+    updateTagMutation.mutate({ tagId, patch })
   }
 
   // -------------------------------------------------------------------------
@@ -611,6 +628,7 @@ function BoardPage() {
                   key={tag.id}
                   name={tag.name}
                   pattern={tag.pattern}
+                  color={tag.color}
                   active={activeTagIds.has(tag.id)}
                   onClick={() => toggleTagFilter(tag.id)}
                   size="sm"
@@ -669,6 +687,7 @@ function BoardPage() {
         onUpdate={handleCardUpdate}
         onDelete={handleCardDelete}
         onCreateTag={handleCreateTag}
+        onUpdateTag={handleUpdateTag}
       />
 
       {/* Board settings modal */}

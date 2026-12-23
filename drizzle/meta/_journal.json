@@ -8,6 +8,13 @@
       "when": 1797985477859,
       "tag": "0000_unknown_franklin_storm",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798033881187,
+      "tag": "0001_add_tag_color",
+      "breakpoints": true
     }
   ]
 }

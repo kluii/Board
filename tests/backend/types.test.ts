@@ -92,6 +92,7 @@ describe('DTO type shapes', () => {
       boardId: 'b1',
       name: 'bug',
       pattern: 'dashed',
+      color: null,
       createdAt: '2024-01-01T00:00:00Z',
     }
     expect(['solid', 'dashed', 'dotted', 'outline']).toContain(tag.pattern)
