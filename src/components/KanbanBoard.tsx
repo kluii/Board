@@ -37,6 +37,7 @@ import { Plus } from 'lucide-react'
 import type { CardDTO, ColumnDTO, TagDTO } from '~/types/kanban'
 import { BoardColumn, BoardColumnOverlay } from '~/components/BoardColumn'
 import { BoardCardOverlay } from '~/components/BoardCard'
+import { computeDragPreview } from '~/hooks/dnd-utils'
 
 interface KanbanBoardProps {
   columns: ColumnDTO[]
@@ -168,33 +169,29 @@ export function KanbanBoard({
 
     const card = activeData.card as CardDTO
 
-    // Resolve target column from what we're hovering over.
-    let targetColumnId: string | null = null
-    if (overData?.type === 'card') {
-      targetColumnId = (overData.card as CardDTO).columnId
-    } else if (overData?.type === 'column') {
-      targetColumnId = over.id as string
-    } else {
-      const overCard = cards.find((c) => c.id === over.id)
-      if (overCard) targetColumnId = overCard.columnId
-      else if (columns.some((c) => c.id === over.id)) {
-        targetColumnId = over.id as string
-      }
-    }
+    // Build cardId -> columnId map for resolving card overs.
+    const cardColumnMap = new Map(cards.map((c) => [c.id, c.columnId]))
+    const overCardColumnId =
+      overData?.type === 'card'
+        ? (overData.card as CardDTO).columnId
+        : null
 
-    if (targetColumnId && targetColumnId !== card.columnId) {
-      // Live cross-column preview: glide card into hovered column.
+    const preview = computeDragPreview(
+      card.id,
+      card.columnId,
+      over.id as string,
+      overData?.type,
+      overCardColumnId,
+      columns.map((c) => c.id),
+      cardColumnMap,
+    )
+
+    if (preview) {
       setDragPreview((prev) => {
         const next = new Map(prev ?? [])
-        next.set(card.id, targetColumnId)
-        return next
-      })
-    } else if (targetColumnId === card.columnId) {
-      // Back over original column — reset preview for this card.
-      setDragPreview((prev) => {
-        if (!prev) return prev
-        const next = new Map(prev)
-        next.set(card.id, card.columnId)
+        for (const [cardId, colId] of preview) {
+          next.set(cardId, colId)
+        }
         return next
       })
     }
