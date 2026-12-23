@@ -3,12 +3,13 @@ import { createAuthMiddleware } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { apiKey } from '@better-auth/api-key'
-import { sql as drizzleSql } from 'drizzle-orm'
+import { sql as drizzleSql, eq } from 'drizzle-orm'
 import postgres from 'postgres'
 import { db } from '~/db'
 import * as schema from '~/db/schema'
 import { assertPassword } from '~/lib/password'
 import { validateAvatarDataUrl } from '~/lib/avatar-upload'
+import { slugify, uniqueSlug } from '~/lib/slug'
 
 /**
  * Runtime feature flags read from the environment.
@@ -244,6 +245,11 @@ export const auth = betterAuth({
         required: false,
         input: false,
       },
+      slug: {
+        type: 'string',
+        required: false,
+        input: false,
+      },
     },
   },
 
@@ -273,9 +279,21 @@ export const auth = betterAuth({
             })
           }
 
+          // Assign a unique URL slug derived from the display name.
+          const baseSlug = slugify(user.name, 'user')
+          const slug = await uniqueSlug(baseSlug, async (candidate) => {
+            const rows = await db
+              .select({ id: schema.user.id })
+              .from(schema.user)
+              .where(eq(schema.user.slug, candidate))
+              .limit(1)
+            return rows.length > 0
+          })
+
           const data = {
             ...user,
             role: existing === 0 ? 'admin' : 'user',
+            slug,
           }
 
           // Signup cannot bypass PFP validation: an invalid `image` (bad

@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { db } from '~/db'
 import { user as userTable } from '~/db/schema'
+import { slugify, uniqueSlug } from '~/lib/slug'
 import type { ResolvedUser, UserDTO } from '~/types/kanban'
 import { badRequest, notFound } from './errors'
 
@@ -30,6 +31,7 @@ export async function getMe(user: ResolvedUser): Promise<UserDTO> {
     email: row.email,
     role: row.role,
     avatarSeed: row.avatarSeed,
+    slug: row.slug,
     image: row.image,
     createdAt: row.createdAt.toISOString(),
   }
@@ -37,6 +39,8 @@ export async function getMe(user: ResolvedUser): Promise<UserDTO> {
 
 /**
  * Update the current user's profile (display name only).
+ * When the name changes, the URL slug is regenerated uniquely so
+ * board URLs stay aligned with the display name.
  *
  * @param user - The authenticated caller.
  * @param input - Fields to update.
@@ -54,6 +58,18 @@ export async function updateMe(
     const name = input.name.trim()
     if (!name) throw badRequest('Name cannot be empty')
     updates.name = name
+
+    // Regenerate slug from the new name, keeping it unique.
+    const baseSlug = slugify(name, 'user')
+    updates.slug = await uniqueSlug(baseSlug, async (candidate) => {
+      const rows = await db
+        .select({ id: userTable.id })
+        .from(userTable)
+        .where(eq(userTable.slug, candidate))
+        .limit(1)
+      // Exclude the current user from the collision check.
+      return rows.length > 0 && rows[0].id !== user.id
+    })
   }
 
   await db.update(userTable).set(updates).where(eq(userTable.id, user.id))
