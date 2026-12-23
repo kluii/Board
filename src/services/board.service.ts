@@ -1,4 +1,4 @@
-import { eq, desc, sql as drizzleSql } from 'drizzle-orm'
+import { eq, desc, inArray, sql as drizzleSql } from 'drizzle-orm'
 import { db } from '~/db'
 import {
   boards,
@@ -98,29 +98,75 @@ export async function listBoardsForUser(
     .where(membershipFilter)
     .orderBy(desc(boards.updatedAt))
 
-  // For admins, the join above only returns boards they're a member of.
+  // The join above only returns boards the admin is a member of.
   // Admins should see all boards — handle separately.
-  if (isAdmin) {
-    const allBoards = await db
-      .select()
-      .from(boards)
-      .orderBy(desc(boards.updatedAt))
-    return Promise.all(
-      allBoards.map((b) => buildBoardSummary(b, 'owner', user.id)),
-    )
-  }
+  const entries = isAdmin
+    ? (
+        await db.select().from(boards).orderBy(desc(boards.updatedAt))
+      ).map((b) => ({ board: b, role: 'owner' as BoardRole }))
+    : rows.map((r) => ({ board: r.board, role: r.role as BoardRole }))
+
+  const membersByBoard = await loadMembersByBoard(
+    entries.map((e) => e.board.id),
+  )
 
   return Promise.all(
-    rows.map((r) =>
-      buildBoardSummary(r.board, r.role as BoardRole, user.id),
+    entries.map((e) =>
+      buildBoardSummary(
+        e.board,
+        e.role,
+        membersByBoard.get(e.board.id) ?? [],
+      ),
     ),
   )
+}
+
+/**
+ * Load member rows for many boards in a single query, grouped by board id.
+ *
+ * @param boardIds - Board ids to load members for.
+ * @returns Map of board id to member DTOs.
+ */
+async function loadMembersByBoard(
+  boardIds: string[],
+): Promise<Map<string, BoardMemberDTO[]>> {
+  const grouped = new Map<string, BoardMemberDTO[]>()
+  if (boardIds.length === 0) return grouped
+
+  const rows = await db
+    .select({
+      boardId: boardMembers.boardId,
+      userId: boardMembers.userId,
+      role: boardMembers.role,
+      createdAt: boardMembers.createdAt,
+      userName: userTable.name,
+      userEmail: userTable.email,
+    })
+    .from(boardMembers)
+    .innerJoin(userTable, eq(boardMembers.userId, userTable.id))
+    .where(inArray(boardMembers.boardId, boardIds))
+    .orderBy(boardMembers.createdAt)
+
+  for (const m of rows) {
+    const list = grouped.get(m.boardId) ?? []
+    list.push({
+      boardId: m.boardId,
+      userId: m.userId,
+      role: m.role as BoardRole,
+      createdAt: m.createdAt.toISOString(),
+      userName: m.userName,
+      userEmail: m.userEmail,
+    })
+    grouped.set(m.boardId, list)
+  }
+
+  return grouped
 }
 
 async function buildBoardSummary(
   board: typeof boards.$inferSelect,
   role: BoardRole,
-  _userId: string,
+  members: BoardMemberDTO[],
 ): Promise<BoardSummary> {
   const [columnCount, cardCount, memberCount] = await Promise.all([
     db
@@ -146,6 +192,7 @@ async function buildBoardSummary(
     columnCount,
     cardCount,
     memberCount,
+    members,
   }
 }
 

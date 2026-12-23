@@ -58,6 +58,8 @@ export interface BoardSummary extends BoardDTO {
   cardCount: number
   /** Number of members on the board. */
   memberCount: number
+  /** Board members, populated by list queries for avatar stacks. */
+  members?: BoardMemberDTO[]
 }
 
 /** Full board detail — board plus all columns, cards, tags, and members. */
