@@ -26,9 +26,8 @@ export const Route = createRootRouteWithContext<{
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
-      { rel: 'icon', type: 'image/svg+xml', href: '/logos/klui-white.svg', media: '(prefers-color-scheme: dark)' },
-      { rel: 'icon', type: 'image/svg+xml', href: '/logos/klui-dark.svg', media: '(prefers-color-scheme: light)' },
-      { rel: 'icon', type: 'image/png', href: '/logos/klui-white.png' },
+      { rel: 'icon', type: 'image/png', href: '/favicon.png' },
+      { rel: 'apple-touch-icon', href: '/favicon.png' },
     ],
     scripts: [
       {
