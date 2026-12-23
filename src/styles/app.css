@@ -69,6 +69,13 @@ body {
   color: var(--color-fg);
 }
 
+/* Visible keyboard focus ring — stays inside the monochrome palette. */
+:focus-visible {
+  outline: 2px solid var(--color-fg-muted);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 /* ---------------------------------------------------------------------------
  * Markdown prose (react-markdown output in card descriptions)
  * ------------------------------------------------------------------------- */

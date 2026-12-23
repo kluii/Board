@@ -258,7 +258,7 @@ export function CardModal({
 
           {/* Column selector */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--color-muted)]">
+            <label className="mb-1.5 block text-sm font-medium text-[var(--color-fg-muted)]">
               Column
             </label>
             {canWrite ? (
@@ -283,7 +283,7 @@ export function CardModal({
           {/* Description with Write/Preview toggle */}
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <label className="text-xs font-medium uppercase tracking-wider text-[var(--color-muted)]">
+              <label className="text-sm font-medium text-[var(--color-fg-muted)]">
                 Description
               </label>
               {canWrite && (
@@ -340,7 +340,7 @@ export function CardModal({
 
           {/* Tags */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--color-muted)]">
+            <label className="mb-1.5 block text-sm font-medium text-[var(--color-fg-muted)]">
               Tags
             </label>
             <div className="flex flex-wrap gap-2">
@@ -440,7 +440,7 @@ export function CardModal({
 
           {/* Assignees */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-[var(--color-muted)]">
+            <label className="mb-1.5 block text-sm font-medium text-[var(--color-fg-muted)]">
               Assignees
             </label>
             <div className="flex flex-wrap gap-2">
