@@ -55,7 +55,9 @@ export async function publishBoardEvent(
   // PostgreSQL NOTIFY payloads are limited to 8000 bytes. Large card
   // descriptions can push us past that — fall back to a minimal envelope
   // carrying only the event type and entity id so the NOTIFY never fails.
-  if (payload.length > 6000) {
+  // Must measure UTF-8 byte length, not string length: multi-byte characters
+  // (emojis, accented chars) have .length < byteLength.
+  if (Buffer.byteLength(payload, 'utf8') > 6000) {
     const minimal = compactEvent(event)
     payload = JSON.stringify({ boardId, event: minimal } satisfies Envelope)
   }
