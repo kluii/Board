@@ -97,24 +97,53 @@ function getSignupLockClient(): postgres.Sql {
   return signupLockClient
 }
 
-/** Acquire the signup advisory lock on the dedicated connection. */
-async function acquireSignupLock(): Promise<void> {
-  const client = getSignupLockClient()
-  // Defensive: release any stale lock leaked by a prior failed attempt
-  // (e.g. the INSERT failed after `before` returned). With max:1 there is
-  // only ever one connection, so any leaked lock sits on this same connection.
-  await client`SELECT pg_advisory_unlock(${SIGNUP_ADVISORY_LOCK_ID})`.catch(
-    () => {},
-  )
-  await client`SELECT pg_advisory_lock(${SIGNUP_ADVISORY_LOCK_ID})`
-}
+// ---------------------------------------------------------------------------
+// In-process mutex + PG advisory lock
+//
+// The PG advisory lock alone is insufficient inside one Node process: all
+// signups share the same `max: 1` connection, so a second signup calling
+// `pg_advisory_lock` would queue on the same connection and a defensive
+// `pg_advisory_unlock` would release the first signup's held lock. The
+// in-process mutex serializes signups within this process; the PG advisory
+// lock serializes across processes.
+// ---------------------------------------------------------------------------
 
-/** Release the signup advisory lock. Safe to call when not held. */
-async function releaseSignupLock(): Promise<void> {
+let signupMutexTail: Promise<void> = Promise.resolve()
+
+/**
+ * Run `fn` while holding the signup serialization lock.
+ *
+ * Acquires the in-process mutex, then the PG session advisory lock on the
+ * dedicated connection, runs `fn`, and releases both in a `finally` block:
+ * - the PG advisory lock is unlocked ONLY if it was actually acquired, and
+ *   unlock errors are swallowed so cleanup never masks the original error;
+ * - the in-process mutex is ALWAYS released, so a failing `fn` (duplicate
+ *   email, weak password, `ALLOW_SIGNUP=false`) can never deadlock the queue.
+ */
+async function withSignupLock<T>(fn: () => Promise<T>): Promise<T> {
+  // In-process mutex: chain onto the tail and wait for our turn.
+  let releaseMutex!: () => void
+  const myTurn = new Promise<void>((r) => {
+    releaseMutex = r
+  })
+  const prev = signupMutexTail
+  signupMutexTail = signupMutexTail.then(() => myTurn)
+  await prev
+
   const client = getSignupLockClient()
-  await client`SELECT pg_advisory_unlock(${SIGNUP_ADVISORY_LOCK_ID})`.catch(
-    () => {},
-  )
+  let pgLockHeld = false
+  try {
+    await client`SELECT pg_advisory_lock(${SIGNUP_ADVISORY_LOCK_ID})`
+    pgLockHeld = true
+    return await fn()
+  } finally {
+    if (pgLockHeld) {
+      await client`SELECT pg_advisory_unlock(${SIGNUP_ADVISORY_LOCK_ID})`.catch(
+        () => {},
+      )
+    }
+    releaseMutex()
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -162,9 +191,10 @@ const passwordPolicyMiddleware = createAuthMiddleware(async (ctx) => {
  * - Drizzle adapter backed by PostgreSQL
  * - API key plugin for programmatic access
  * - TanStack Start cookie integration (must be the last plugin)
- * - First-user-admin promotion via `databaseHooks.user.create.before`,
- *   serialized with a PostgreSQL advisory lock
+ * - First-user-admin promotion via `databaseHooks.user.create.before`
  * - `ALLOW_SIGNUP` enforcement in the same hook
+ * - Signup serialization via `withSignupLock` (in-process mutex + PG
+ *   advisory lock), applied at the HTTP layer in src/routes/api/auth/$.ts
  * - Server-side password policy via `hooks.before` middleware
  */
 export const auth = betterAuth({
@@ -216,44 +246,29 @@ export const auth = betterAuth({
       create: {
         /**
          * Before a user row is inserted:
-         * 1. Acquire the signup advisory lock (serializes concurrent signups).
-         * 2. Reject signups when `ALLOW_SIGNUP=false` and users already exist.
-         * 3. Promote the very first user to `admin`; everyone else is `user`.
+         * 1. Reject signups when `ALLOW_SIGNUP=false` and users already exist.
+         * 2. Promote the very first user to `admin`; everyone else is `user`.
          *
-         * The lock is released in the `after` hook on success, or in the
-         * catch block below when this hook throws.
+         * Concurrent signups are serialized by `withSignupLock` at the HTTP
+         * layer (see src/routes/api/auth/$.ts), which holds the lock across
+         * the whole handler — this hook, the INSERT, and everything between.
          */
         before: async (user) => {
-          await acquireSignupLock()
-          try {
-            const existing = await countUsers()
+          const existing = await countUsers()
 
-            if (ALLOW_SIGNUP === 'false' && existing > 0) {
-              throw new APIError('FORBIDDEN', {
-                message:
-                  'Signups are disabled on this instance. Contact an administrator.',
-              })
-            }
-
-            return {
-              data: {
-                ...user,
-                role: existing === 0 ? 'admin' : 'user',
-              },
-            }
-          } catch (err) {
-            // The after hook will not run on failure — release the lock here.
-            await releaseSignupLock()
-            throw err
+          if (ALLOW_SIGNUP === 'false' && existing > 0) {
+            throw new APIError('FORBIDDEN', {
+              message:
+                'Signups are disabled on this instance. Contact an administrator.',
+            })
           }
-          // On success the lock is held until the `after` hook releases it,
-          // covering the INSERT that happens between before and after.
-        },
-        /**
-         * After the user row is inserted: release the signup advisory lock.
-         */
-        after: async () => {
-          await releaseSignupLock()
+
+          return {
+            data: {
+              ...user,
+              role: existing === 0 ? 'admin' : 'user',
+            },
+          }
         },
       },
     },
@@ -273,3 +288,9 @@ export const auth = betterAuth({
 })
 
 export type Auth = typeof auth
+
+// Exported for unit testing the signup serialization lock.
+export {
+  withSignupLock,
+  SIGNUP_ADVISORY_LOCK_ID,
+}
