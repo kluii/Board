@@ -14,6 +14,7 @@ import type {
   BoardDTO,
   BoardMemberDTO,
   BoardRole,
+  BoardActivityDTO,
   CardDTO,
   ColumnDTO,
   PublicConfigDTO,
@@ -501,6 +502,64 @@ export async function deleteTag(boardId: string, tagId: string): Promise<void> {
     `/api/boards/${encodeURIComponent(boardId)}/tags/${encodeURIComponent(tagId)}`,
     { method: 'DELETE' },
   )
+}
+
+// ---------------------------------------------------------------------------
+// Board Activity
+// ---------------------------------------------------------------------------
+
+/** GET /api/boards/:boardId/activity — list board activity entries. */
+export async function listBoardActivities(
+  boardId: string,
+): Promise<BoardActivityDTO[]> {
+  const { activities } = await request<{ activities: BoardActivityDTO[] }>(
+    `/api/boards/${encodeURIComponent(boardId)}/activity`,
+  )
+  return activities
+}
+
+// ---------------------------------------------------------------------------
+// Board Export / Import
+// ---------------------------------------------------------------------------
+
+/** GET /api/boards/:boardId/export — download board as JSON file. */
+export async function exportBoard(boardId: string): Promise<void> {
+  const res = await fetch(`/api/boards/${encodeURIComponent(boardId)}/export`, {
+    credentials: 'include',
+  })
+  if (!res.ok) {
+    let message = `Export failed with status ${res.status}`
+    try {
+      const data = (await res.json()) as { message?: string; error?: string }
+      message = data.message ?? data.error ?? message
+    } catch {
+      // Non-JSON error body.
+    }
+    throw new ApiError(res.status, message)
+  }
+
+  const blob = await res.blob()
+  const disposition = res.headers.get('Content-Disposition') ?? ''
+  const match = disposition.match(/filename="([^"]+)"/)
+  const filename = match?.[1] ?? 'board.json'
+
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+/** POST /api/boards/import — import a board from a JSON payload. */
+export async function importBoard(payload: unknown): Promise<BoardDetailDTO> {
+  const { board } = await request<{ board: WireBoardDetail }>(
+    '/api/boards/import',
+    { method: 'POST', body: payload },
+  )
+  return toBoardDetailDTO(board)
 }
 
 // ---------------------------------------------------------------------------

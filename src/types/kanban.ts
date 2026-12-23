@@ -169,6 +169,29 @@ export interface TagDTO {
 }
 
 // ---------------------------------------------------------------------------
+// Board Activity (changelog)
+// ---------------------------------------------------------------------------
+
+/** Actor info attached to a board activity entry. Null when the actor was deleted. */
+export interface BoardActivityActor {
+  id: string
+  name: string
+  image: string | null
+  avatarSeed: string | null
+}
+
+/** A single entry in the board activity changelog. */
+export interface BoardActivityDTO {
+  id: string
+  boardId: string
+  action: string
+  summary: string
+  viaMcp: boolean
+  createdAt: string
+  actor: BoardActivityActor | null
+}
+
+// ---------------------------------------------------------------------------
 // API Key
 // ---------------------------------------------------------------------------
 

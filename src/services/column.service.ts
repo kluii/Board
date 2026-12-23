@@ -12,6 +12,7 @@ import {
 import type { ColumnDTO, ResolvedUser } from '~/types/kanban'
 import { assertBoardExists, assertCanWrite } from './helpers'
 import { badRequest, notFound } from './errors'
+import { recordActivity } from './activity.service'
 
 /**
  * Column service — manages board columns.
@@ -79,7 +80,7 @@ function assertValidPosition(position: string | undefined): void {
 export async function createColumn(
   boardId: string,
   user: ResolvedUser,
-  input: { title: string; position?: string },
+  input: { title: string; position?: string; viaMcp?: boolean },
 ): Promise<ColumnDTO> {
   await assertBoardExists(boardId)
   await assertCanWrite(boardId, user)
@@ -113,6 +114,14 @@ export async function createColumn(
     data: { column },
   })
 
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'column.created',
+    summary: `Created column "${column.title}"`,
+    viaMcp: input.viaMcp,
+  })
+
   return column
 }
 
@@ -129,7 +138,7 @@ export async function updateColumn(
   boardId: string,
   columnId: string,
   user: ResolvedUser,
-  input: { title?: string; position?: string },
+  input: { title?: string; position?: string; viaMcp?: boolean },
 ): Promise<ColumnDTO> {
   await assertBoardExists(boardId)
   await assertCanWrite(boardId, user)
@@ -166,6 +175,24 @@ export async function updateColumn(
     data: { column },
   })
 
+  if (input.title !== undefined && input.title.trim() !== existing[0].title) {
+    await recordActivity({
+      boardId,
+      actorId: user.id,
+      action: 'column.updated',
+      summary: `Renamed column "${existing[0].title}" to "${column.title}"`,
+      viaMcp: input.viaMcp,
+    })
+  } else if (input.position !== undefined) {
+    await recordActivity({
+      boardId,
+      actorId: user.id,
+      action: 'column.updated',
+      summary: `Moved column "${column.title}"`,
+      viaMcp: input.viaMcp,
+    })
+  }
+
   return column
 }
 
@@ -186,6 +213,7 @@ export async function moveColumn(
     beforeColumnId?: string
     afterColumnId?: string
     position?: string
+    viaMcp?: boolean
   },
 ): Promise<ColumnDTO> {
   await assertBoardExists(boardId)
@@ -260,6 +288,14 @@ export async function moveColumn(
     data: { column },
   })
 
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'column.updated',
+    summary: `Moved column "${column.title}"`,
+    viaMcp: input.viaMcp,
+  })
+
   return column
 }
 
@@ -274,6 +310,7 @@ export async function deleteColumn(
   boardId: string,
   columnId: string,
   user: ResolvedUser,
+  viaMcp?: boolean,
 ): Promise<void> {
   await assertBoardExists(boardId)
   await assertCanWrite(boardId, user)
@@ -286,6 +323,14 @@ export async function deleteColumn(
   if (!existing[0]) throw notFound('Column not found')
 
   await db.delete(columns).where(eq(columns.id, columnId))
+
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'column.deleted',
+    summary: `Deleted column "${existing[0].title}"`,
+    viaMcp,
+  })
 
   await publishBoardEvent(boardId, {
     type: 'column.deleted',

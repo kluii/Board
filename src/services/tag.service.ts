@@ -6,6 +6,7 @@ import type { ResolvedUser, TagDTO, TagPattern, TagColor } from '~/types/kanban'
 import { TAG_COLORS } from '~/types/kanban'
 import { assertBoardExists, assertCanWrite } from './helpers'
 import { badRequest, conflict, notFound } from './errors'
+import { recordActivity } from './activity.service'
 
 /**
  * Tag service — manages board-level tags.
@@ -39,7 +40,7 @@ function toTagDTO(row: typeof tags.$inferSelect): TagDTO {
 export async function createTag(
   boardId: string,
   user: ResolvedUser,
-  input: { name: string; pattern?: TagPattern; color?: TagColor | null },
+  input: { name: string; pattern?: TagPattern; color?: TagColor | null; viaMcp?: boolean },
 ): Promise<TagDTO> {
   await assertBoardExists(boardId)
   await assertCanWrite(boardId, user)
@@ -84,6 +85,14 @@ export async function createTag(
     data: { tag },
   })
 
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'tag.created',
+    summary: `Created tag "${tag.name}"`,
+    viaMcp: input.viaMcp,
+  })
+
   return tag
 }
 
@@ -101,7 +110,7 @@ export async function updateTag(
   boardId: string,
   tagId: string,
   user: ResolvedUser,
-  input: { name?: string; pattern?: TagPattern; color?: TagColor | null },
+  input: { name?: string; pattern?: TagPattern; color?: TagColor | null; viaMcp?: boolean },
 ): Promise<TagDTO> {
   await assertBoardExists(boardId)
   await assertCanWrite(boardId, user)
@@ -163,6 +172,14 @@ export async function updateTag(
     data: { tag },
   })
 
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'tag.updated',
+    summary: `Updated tag "${tag.name}"`,
+    viaMcp: input.viaMcp,
+  })
+
   return tag
 }
 
@@ -177,6 +194,7 @@ export async function deleteTag(
   boardId: string,
   tagId: string,
   user: ResolvedUser,
+  viaMcp?: boolean,
 ): Promise<void> {
   await assertBoardExists(boardId)
   await assertCanWrite(boardId, user)
@@ -189,6 +207,14 @@ export async function deleteTag(
   if (!existing[0]) throw notFound('Tag not found')
 
   await db.delete(tags).where(eq(tags.id, tagId))
+
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'tag.deleted',
+    summary: `Deleted tag "${existing[0].name}"`,
+    viaMcp,
+  })
 
   await publishBoardEvent(boardId, {
     type: 'tag.deleted',

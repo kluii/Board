@@ -11,6 +11,7 @@ import { publishBoardEvent } from '~/lib/events'
 import type { BoardMemberDTO, BoardRole, ResolvedUser } from '~/types/kanban'
 import { assertBoardExists, assertCanManage, getMembership } from './helpers'
 import { badRequest, conflict, forbidden, notFound } from './errors'
+import { recordActivity } from './activity.service'
 
 /**
  * Member service — manages board memberships.
@@ -68,7 +69,7 @@ async function lockBoardAndAssertOwner(
 export async function addMemberByEmail(
   boardId: string,
   user: ResolvedUser,
-  input: { email: string; role: BoardRole },
+  input: { email: string; role: BoardRole; viaMcp?: boolean },
 ): Promise<BoardMemberDTO> {
   await assertBoardExists(boardId)
   await assertCanManage(boardId, user)
@@ -120,6 +121,14 @@ export async function addMemberByEmail(
     data: { member },
   })
 
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'member.added',
+    summary: `Added ${target.name} as ${input.role}`,
+    viaMcp: input.viaMcp,
+  })
+
   return member
 }
 
@@ -137,7 +146,7 @@ export async function updateMemberRole(
   boardId: string,
   user: ResolvedUser,
   targetUserId: string,
-  input: { role: BoardRole },
+  input: { role: BoardRole; viaMcp?: boolean },
 ): Promise<BoardMemberDTO> {
   await assertBoardExists(boardId)
   await assertCanManage(boardId, user)
@@ -209,6 +218,14 @@ export async function updateMemberRole(
     data: { member },
   })
 
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'member.updated',
+    summary: `Changed ${member.userName ?? 'member'}'s role to ${input.role}`,
+    viaMcp: input.viaMcp,
+  })
+
   return member
 }
 
@@ -224,9 +241,18 @@ export async function removeMember(
   boardId: string,
   user: ResolvedUser,
   targetUserId: string,
+  viaMcp?: boolean,
 ): Promise<void> {
   await assertBoardExists(boardId)
   await assertCanManage(boardId, user)
+
+  // Capture the target user's name before removal for the activity summary.
+  const targetRows = await db
+    .select({ name: userTable.name })
+    .from(userTable)
+    .where(eq(userTable.id, targetUserId))
+    .limit(1)
+  const targetName = targetRows[0]?.name ?? 'Unknown'
 
   // Wrap the last-owner guard and the delete in a single transaction.
   // The parent board row is locked FOR UPDATE first (fixed lock order),
@@ -282,5 +308,13 @@ export async function removeMember(
     type: 'member.removed',
     at: new Date().toISOString(),
     data: { userId: targetUserId },
+  })
+
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'member.removed',
+    summary: `Removed ${targetName} from board`,
+    viaMcp,
   })
 }

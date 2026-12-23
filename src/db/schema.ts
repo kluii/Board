@@ -354,6 +354,32 @@ export const cardAssignees = pgTable(
   ],
 )
 
+/**
+ * A board activity entry — an append-only changelog of everything that
+ * happens on a board. Each mutation (board/column/card/tag/member) records
+ * one row here with a human-readable summary. `viaMcp` tags actions performed
+ * through the MCP server (AI agents) so they can be distinguished in the UI.
+ */
+export const boardActivities = pgTable(
+  'board_activities',
+  {
+    id: text('id').primaryKey(),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    summary: text('summary').notNull(),
+    viaMcp: boolean('via_mcp').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index('board_activities_board_created_idx').on(t.boardId, t.createdAt),
+  ],
+)
+
 /* -------------------------------------------------------------------------- */
 /*  Exported schema aggregate (for Better Auth Drizzle adapter)                */
 /* -------------------------------------------------------------------------- */
@@ -371,4 +397,5 @@ export const schema = {
   tags,
   cardTags,
   cardAssignees,
+  boardActivities,
 }
