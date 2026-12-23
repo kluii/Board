@@ -47,7 +47,7 @@ import {
   createTag,
   type BoardDetailDTO,
 } from '~/lib/api-client'
-import type { CardDTO, TagPattern } from '~/types/kanban'
+import type { CardDTO, TagDTO, TagPattern } from '~/types/kanban'
 
 export const Route = createFileRoute('/boards/$boardId')({
   component: BoardPage,
@@ -205,6 +205,22 @@ function BoardPage() {
     },
   })
 
+  // Apply a card patch to a CardDTO, resolving tagIds against board tags
+  // into card.tags so optimistic updates and selectedCard stay in sync.
+  const applyCardPatch = useCallback(
+    (card: CardDTO, patch: Parameters<typeof updateCard>[2]): CardDTO => {
+      const { tagIds, ...rest } = patch
+      const next: CardDTO = { ...card, ...rest }
+      if (tagIds !== undefined) {
+        next.tags = tagIds
+          .map((id) => tags.find((t) => t.id === id))
+          .filter((t): t is TagDTO => t !== undefined)
+      }
+      return next
+    },
+    [tags],
+  )
+
   // Card update with optimistic cache update.
   const updateCardMutation = useMutation({
     mutationFn: ({
@@ -222,10 +238,15 @@ function BoardPage() {
         queryClient.setQueryData<BoardDetailDTO>(boardQueryKey, {
           ...previous,
           cards: previous.cards.map((c) =>
-            c.id === cardId ? { ...c, ...patch } : c,
+            c.id === cardId ? applyCardPatch(c, patch) : c,
           ),
         })
       }
+
+      // Optimistic selectedCard update.
+      setSelectedCard((prev) =>
+        prev && prev.id === cardId ? applyCardPatch(prev, patch) : prev,
+      )
 
       return { previous }
     },
@@ -233,6 +254,12 @@ function BoardPage() {
       if (context?.previous) {
         queryClient.setQueryData(boardQueryKey, context.previous)
       }
+    },
+    onSuccess: (updatedCard) => {
+      // Sync selectedCard with the authoritative server response.
+      setSelectedCard((prev) =>
+        prev && prev.id === updatedCard.id ? updatedCard : prev,
+      )
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
@@ -338,8 +365,6 @@ function BoardPage() {
   }) => {
     if (!selectedCard) return
     updateCardMutation.mutate({ cardId: selectedCard.id, patch })
-    // Keep selected card in sync.
-    setSelectedCard((prev) => (prev ? { ...prev, ...patch } : null))
   }
 
   const handleCardDelete = () => {

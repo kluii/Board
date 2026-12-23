@@ -155,8 +155,17 @@ export function KanbanBoard({
 
     // Column reordering.
     if (activeData.type === 'column') {
-      if (active.id !== over.id) {
-        onColumnMove(active.id as string, over.id as string)
+      // pointerWithin can hit a card inside a column — resolve to that
+      // card's columnId so the drop targets the right column.
+      let overColumnId = over.id as string
+      if (overData?.type === 'card') {
+        overColumnId = (overData.card as CardDTO).columnId
+      } else if (overData?.type !== 'column') {
+        const overCard = cards.find((c) => c.id === over.id)
+        if (overCard) overColumnId = overCard.columnId
+      }
+      if (active.id !== overColumnId) {
+        onColumnMove(active.id as string, overColumnId)
       }
       return
     }

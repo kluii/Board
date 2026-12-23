@@ -13,6 +13,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { MoreHorizontal, Plus, Trash2, Pencil } from 'lucide-react'
 import type { CardDTO, ColumnDTO, TagDTO } from '~/types/kanban'
 import { BoardCard } from '~/components/BoardCard'
+import { ConfirmDialog } from '~/components/Modal'
 
 interface BoardColumnProps {
   column: ColumnDTO
@@ -56,6 +57,7 @@ export function BoardColumn({
   const [menuOpen, setMenuOpen] = useState(false)
   const [composerOpen, setComposerOpen] = useState(false)
   const [composerValue, setComposerValue] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const {
     attributes,
@@ -187,7 +189,7 @@ export function BoardColumn({
                   <button
                     type="button"
                     onClick={() => {
-                      onDelete(column.id)
+                      setConfirmDelete(true)
                       setMenuOpen(false)
                     }}
                     className="flex w-full items-center gap-2 px-3 py-2 text-sm text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] transition-colors"
@@ -283,6 +285,19 @@ export function BoardColumn({
           )
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={() => onDelete(column.id)}
+        title="Delete column"
+        message={
+          sortedCards.length > 0
+            ? `Delete "${column.title}" and its ${sortedCards.length} card${sortedCards.length === 1 ? '' : 's'}? This cannot be undone.`
+            : `Delete "${column.title}"? This cannot be undone.`
+        }
+        confirmLabel="Delete column"
+      />
     </div>
   )
 }
