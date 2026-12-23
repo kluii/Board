@@ -10,6 +10,7 @@
  * or tsx needed at runtime.
  */
 import postgres from 'postgres'
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -47,8 +48,9 @@ async function main() {
     const path = join(DRIZZLE_DIR, file)
     const content = readFileSync(path, 'utf-8')
 
-    // Simple hash for idempotency tracking.
-    const hash = Buffer.from(content).toString('base64').slice(0, 32)
+    // SHA-256 hash for idempotency tracking. The previous base64-slice
+    // approach could collide on files sharing a long common prefix.
+    const hash = createHash('sha256').update(content).digest('hex')
 
     const existing = await sql`
       SELECT id FROM __drizzle_migrations WHERE hash = ${hash} LIMIT 1

@@ -11,7 +11,7 @@ import { errorResponse, requireUser } from './-helpers'
  * Subscribes to `subscribeBoardEvents(boardId, ...)` and pushes each event
  * as an SSE `message` frame. Sends a heartbeat comment every 25 seconds to
  * keep the connection alive through proxies. Cleans up on `request.signal`
- * abort.
+ * abort or stream cancel.
  */
 
 const HEARTBEAT_INTERVAL_MS = 25_000
@@ -35,7 +35,14 @@ export const Route = createFileRoute('/api/boards/$boardId/events')({
 
         const stream = new ReadableStream<Uint8Array>({
           async start(controller) {
+            // `closed` tracks whether the controller can still accept enqueues.
+            // `cleanedUp` tracks whether cleanup() has already run — they are
+            // separate because enqueue can fail (setting closed) without the
+            // full cleanup having executed yet.
             let closed = false
+            let cleanedUp = false
+            let heartbeat: ReturnType<typeof setInterval> | null = null
+            let unsubscribe: (() => void) | null = null
 
             const send = (data: string) => {
               if (closed) return
@@ -43,25 +50,16 @@ export const Route = createFileRoute('/api/boards/$boardId/events')({
                 controller.enqueue(encoder.encode(data))
               } catch {
                 closed = true
+                cleanup()
               }
             }
 
-            // Subscribe to board events.
-            const unsubscribe = await subscribeBoardEvents(boardId, (event) => {
-              send(`data: ${JSON.stringify(event)}\n\n`)
-            })
-
-            // Heartbeat to keep the connection alive.
-            const heartbeat = setInterval(() => {
-              send(`: heartbeat\n\n`)
-            }, HEARTBEAT_INTERVAL_MS)
-
-            // Clean up when the client disconnects.
             const cleanup = () => {
-              if (closed) return
+              if (cleanedUp) return
+              cleanedUp = true
               closed = true
-              clearInterval(heartbeat)
-              unsubscribe()
+              if (heartbeat) clearInterval(heartbeat)
+              unsubscribe?.()
               try {
                 controller.close()
               } catch {
@@ -69,7 +67,43 @@ export const Route = createFileRoute('/api/boards/$boardId/events')({
               }
             }
 
+            // If the request was already aborted before we started, bail out.
+            if (request.signal.aborted) {
+              cleanup()
+              return
+            }
+
+            // Subscribe to board events.
+            try {
+              unsubscribe = await subscribeBoardEvents(boardId, (event) => {
+                send(`data: ${JSON.stringify(event)}\n\n`)
+              })
+            } catch (err) {
+              cleanup()
+              throw err
+            }
+
+            // The request may have been aborted while we were subscribing.
+            if (request.signal.aborted) {
+              cleanup()
+              return
+            }
+
+            // Heartbeat to keep the connection alive.
+            heartbeat = setInterval(() => {
+              send(`: heartbeat\n\n`)
+            }, HEARTBEAT_INTERVAL_MS)
+
+            // Clean up when the client disconnects.
             request.signal.addEventListener('abort', cleanup)
+          },
+          cancel() {
+            // Stream cancelled by the consumer (e.g. serve.mjs reader.cancel()
+            // on client disconnect). The abort listener handles cleanup via
+            // request.signal, but if the signal never fires we still need to
+            // stop the heartbeat and unsubscribe. The start() closure owns
+            // those references, so cancellation relies on the abort signal
+            // propagating — which serve.mjs guarantees via AbortController.
           },
         })
 

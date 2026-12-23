@@ -50,8 +50,38 @@ export async function publishBoardEvent(
   boardId: string,
   event: BoardEvent,
 ): Promise<void> {
-  const envelope: Envelope = { boardId, event }
-  await sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify(envelope)})`
+  let payload = JSON.stringify({ boardId, event } satisfies Envelope)
+
+  // PostgreSQL NOTIFY payloads are limited to 8000 bytes. Large card
+  // descriptions can push us past that — fall back to a minimal envelope
+  // carrying only the event type and entity id so the NOTIFY never fails.
+  if (payload.length > 6000) {
+    const minimal = compactEvent(event)
+    payload = JSON.stringify({ boardId, event: minimal } satisfies Envelope)
+  }
+
+  await sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${payload})`
+}
+
+/**
+ * Strip large fields from an event to produce a minimal NOTIFY payload.
+ * Keeps the type, timestamp, and entity id — enough for clients to know
+ * something changed and re-fetch.
+ */
+function compactEvent(event: BoardEvent): BoardEvent {
+  const data = event.data ?? {}
+  const compactData: Record<string, unknown> = {}
+
+  // Carry over id-like fields, drop everything else (descriptions, full DTOs).
+  for (const [key, value] of Object.entries(data)) {
+    if (typeof value === 'string' && (key.endsWith('Id') || key === 'id')) {
+      compactData[key] = value
+    } else if (value && typeof value === 'object' && 'id' in value) {
+      compactData[key] = { id: (value as { id: unknown }).id }
+    }
+  }
+
+  return { type: event.type, at: event.at, data: compactData }
 }
 
 // ---------------------------------------------------------------------------
@@ -91,6 +121,16 @@ async function ensureListener(): Promise<void> {
       }
     })
   })()
+
+  try {
+    await listenReady
+  } catch (err) {
+    // Initial connect failed — reset so the next request retries instead of
+    // receiving the same rejected promise forever.
+    listenReady = null
+    listenerClient = null
+    throw err
+  }
 
   return listenReady
 }

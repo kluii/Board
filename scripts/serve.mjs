@@ -56,6 +56,7 @@ const { default: handler } = await import(SERVER_ENTRY)
  * @param {string} pathname - Request path.
  * @returns {Promise<string | null>} Absolute file path, or null when the path
  *   does not map to a servable static file.
+ * @throws {URIError} When the pathname contains malformed percent-encoding.
  */
 async function resolveStaticFile(pathname) {
   const decoded = decodeURIComponent(pathname)
@@ -74,7 +75,7 @@ async function resolveStaticFile(pathname) {
 }
 
 /** Build a Fetch API Request from a Node request. */
-function toFetchRequest(req) {
+function toFetchRequest(req, signal) {
   const url = `http://${req.headers.host ?? `${HOST}:${PORT}`}${req.url ?? '/'}`
   const method = req.method ?? 'GET'
   const headers = new Headers()
@@ -93,18 +94,26 @@ function toFetchRequest(req) {
     headers,
     body: hasBody ? Readable.toWeb(req) : undefined,
     duplex: hasBody ? 'half' : undefined,
+    signal,
   })
 }
 
 /** Stream a Fetch API Response back through a Node response. */
-async function sendFetchResponse(res, response) {
+async function sendFetchResponse(res, response, requestSignal) {
+  // Preserve multiple Set-Cookie headers — headers.forEach() collapses them
+  // into a single comma-joined value which browsers reject.
   const headers = {}
   response.headers.forEach((value, key) => {
     if (key === 'content-encoding' || key === 'content-length') return
+    if (key === 'set-cookie') return // handled below via getSetCookie()
     headers[key] = value
   })
 
+  const setCookies = response.headers.getSetCookie()
   res.writeHead(response.status, headers)
+  if (setCookies.length > 0) {
+    res.setHeader('Set-Cookie', setCookies)
+  }
 
   if (!response.body) {
     res.end()
@@ -112,8 +121,17 @@ async function sendFetchResponse(res, response) {
   }
 
   const reader = response.body.getReader()
+
+  // When the client disconnects, cancel the reader so the upstream stream
+  // (e.g. SSE subscription) is torn down instead of leaking.
+  const onClose = () => {
+    reader.cancel().catch(() => {})
+  }
+  res.on('close', onClose)
+
   try {
     for (;;) {
+      if (requestSignal.aborted) break
       const { done, value } = await reader.read()
       if (done) break
       if (value) res.write(Buffer.from(value))
@@ -121,19 +139,43 @@ async function sendFetchResponse(res, response) {
   } catch {
     // Client disconnected mid-stream.
   } finally {
+    res.off('close', onClose)
     res.end()
   }
 }
 
 const server = createServer(async (req, res) => {
+  // Wire an AbortController so request.signal fires on client disconnect.
+  // This lets downstream consumers (SSE handlers, streaming responses)
+  // detect abandonment and clean up.
+  const controller = new AbortController()
+  req.on('close', () => controller.abort())
+  res.on('close', () => controller.abort())
+
   try {
-    const pathname = new URL(
-      req.url ?? '/',
-      `http://${req.headers.host ?? 'localhost'}`,
-    ).pathname
+    let pathname
+    try {
+      pathname = new URL(
+        req.url ?? '/',
+        `http://${req.headers.host ?? 'localhost'}`,
+      ).pathname
+    } catch {
+      // Malformed URL or Host header — client error, not a server fault.
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ error: 'Bad request' }))
+      return
+    }
 
     if (req.method === 'GET' || req.method === 'HEAD') {
-      const filePath = await resolveStaticFile(pathname)
+      let filePath = null
+      try {
+        filePath = await resolveStaticFile(pathname)
+      } catch {
+        // Malformed percent-encoding in the path (decodeURIComponent threw).
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ error: 'Bad request' }))
+        return
+      }
       if (filePath) {
         const type =
           CONTENT_TYPES[extname(filePath).toLowerCase()] ??
@@ -148,12 +190,24 @@ const server = createServer(async (req, res) => {
           res.end()
           return
         }
-        createReadStream(filePath).pipe(res)
+        const stream = createReadStream(filePath)
+        stream.on('error', (err) => {
+          console.error('[serve] Static file stream error:', err)
+          if (!res.headersSent) {
+            res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
+          }
+          res.end(JSON.stringify({ error: 'Internal server error' }))
+        })
+        stream.pipe(res)
         return
       }
     }
 
-    await sendFetchResponse(res, await handler.fetch(toFetchRequest(req)))
+    await sendFetchResponse(
+      res,
+      await handler.fetch(toFetchRequest(req, controller.signal)),
+      controller.signal,
+    )
   } catch (err) {
     console.error('[serve] Request failed:', err)
     if (!res.headersSent) {
