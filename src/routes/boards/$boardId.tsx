@@ -1,0 +1,540 @@
+/**
+ * Kanban board view — full board detail with tactile drag-and-drop,
+ * tag filtering, SSE live updates, and modals for card details and
+ * board settings.
+ *
+ * All mutations use TanStack Query with optimistic updates for instant
+ * feedback on drag-and-drop operations.
+ */
+
+import { useState, useCallback } from 'react'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { Settings, Users } from 'lucide-react'
+import { Navbar } from '~/components/Navbar'
+import { AvatarStack } from '~/components/Avatar'
+import { TagBadge } from '~/components/TagBadge'
+import { KanbanBoard } from '~/components/KanbanBoard'
+import { CardModal } from '~/components/CardModal'
+import { BoardSettingsModal } from '~/components/BoardSettingsModal'
+import { useBoardEvents } from '~/hooks/use-board-events'
+import {
+  computeMoveRank,
+  computeCrossColumnRank,
+  filterCardsByTags,
+} from '~/hooks/dnd-utils'
+import { rankAfter, rankBetween } from '~/lib/lexorank'
+import { getPermissions } from '~/lib/permissions'
+import { authClient } from '~/lib/auth-client'
+import {
+  getBoard,
+  getMe,
+  updateBoard,
+  deleteBoard,
+  addBoardMember,
+  updateBoardMember,
+  removeBoardMember,
+  createColumn,
+  updateColumn,
+  deleteColumn,
+  createCard,
+  updateCard,
+  deleteCard,
+  createTag,
+  type BoardDetailDTO,
+} from '~/lib/api-client'
+import type { CardDTO, TagPattern } from '~/types/kanban'
+
+export const Route = createFileRoute('/boards/$boardId')({
+  component: BoardPage,
+})
+
+function BoardPage() {
+  const { boardId } = Route.useParams()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+
+  const [selectedCard, setSelectedCard] = useState<CardDTO | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [activeTagIds, setActiveTagIds] = useState<Set<string>>(new Set())
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [titleValue, setTitleValue] = useState('')
+
+  const { data: session, isPending: sessionPending } =
+    authClient.useSession()
+
+  const { data: me } = useQuery({
+    queryKey: ['me'],
+    queryFn: getMe,
+    enabled: !!session,
+    retry: false,
+  })
+
+  const boardQueryKey = ['board', boardId]
+
+  const { data: boardData, isLoading } = useQuery({
+    queryKey: boardQueryKey,
+    queryFn: () => getBoard(boardId),
+    enabled: !!session,
+  })
+
+  // SSE: invalidate board query on remote events.
+  const handleBoardEvent = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: boardQueryKey })
+  }, [queryClient, boardId])
+
+  const sseConnected = useBoardEvents(
+    session ? boardId : null,
+    handleBoardEvent,
+  )
+
+  // Redirect to login when unauthenticated.
+  if (!sessionPending && !session) {
+    navigate({ to: '/login' })
+    return null
+  }
+
+  if (isLoading || !boardData) {
+    return (
+      <div className="min-h-screen bg-[var(--color-bg)]">
+        <Navbar user={me ?? null} />
+        <div className="flex items-center justify-center py-32">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-border-strong)] border-t-[var(--color-fg)]" />
+        </div>
+      </div>
+    )
+  }
+
+  const { board, columns, cards, tags, members, currentUserRole } = boardData
+  const perms = getPermissions(currentUserRole, me?.role === 'admin')
+
+  const sortedColumns = [...columns].sort((a, b) =>
+    a.position.localeCompare(b.position),
+  )
+
+  const memberSummaries = members.map((m) => ({
+    userId: m.userId,
+    userName: m.userName ?? 'Unknown',
+    avatarSeed: null,
+  }))
+
+  // Filter cards by active tags.
+  const filteredCards = filterCardsByTags(cards, activeTagIds)
+
+  // -------------------------------------------------------------------------
+  // Mutations
+  // -------------------------------------------------------------------------
+
+  const boardMutation = useMutation({
+    mutationFn: (patch: { title?: string; description?: string | null }) =>
+      updateBoard(boardId, patch),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      queryClient.invalidateQueries({ queryKey: ['boards'] })
+    },
+  })
+
+  const deleteBoardMutation = useMutation({
+    mutationFn: () => deleteBoard(boardId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['boards'] })
+      navigate({ to: '/' })
+    },
+  })
+
+  const addMemberMutation = useMutation({
+    mutationFn: ({ email, role }: { email: string; role: string }) =>
+      addBoardMember(boardId, { email, role: role as never }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+    },
+  })
+
+  const updateMemberMutation = useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: string }) =>
+      updateBoardMember(boardId, userId, { role: role as never }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+    },
+  })
+
+  const removeMemberMutation = useMutation({
+    mutationFn: (userId: string) => removeBoardMember(boardId, userId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+    },
+  })
+
+  const createColumnMutation = useMutation({
+    mutationFn: (title: string) => {
+      const lastCol = sortedColumns[sortedColumns.length - 1]
+      const position = lastCol ? rankAfter(lastCol.position) : rankBetween(null, null)
+      return createColumn(boardId, { title, position })
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+    },
+  })
+
+  const updateColumnMutation = useMutation({
+    mutationFn: ({ columnId, patch }: { columnId: string; patch: { title?: string; position?: string } }) =>
+      updateColumn(boardId, columnId, patch),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+    },
+  })
+
+  const deleteColumnMutation = useMutation({
+    mutationFn: (columnId: string) => deleteColumn(boardId, columnId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+    },
+  })
+
+  const createCardMutation = useMutation({
+    mutationFn: ({ columnId, title }: { columnId: string; title: string }) => {
+      const colCards = cards
+        .filter((c) => c.columnId === columnId)
+        .sort((a, b) => a.position.localeCompare(b.position))
+      const lastCard = colCards[colCards.length - 1]
+      const position = lastCard ? rankAfter(lastCard.position) : rankBetween(null, null)
+      return createCard(boardId, { columnId, title, position })
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+    },
+  })
+
+  // Card update with optimistic cache update.
+  const updateCardMutation = useMutation({
+    mutationFn: ({
+      cardId,
+      patch,
+    }: {
+      cardId: string
+      patch: Parameters<typeof updateCard>[2]
+    }) => updateCard(boardId, cardId, patch),
+    onMutate: async ({ cardId, patch }) => {
+      await queryClient.cancelQueries({ queryKey: boardQueryKey })
+      const previous = queryClient.getQueryData<BoardDetailDTO>(boardQueryKey)
+
+      if (previous) {
+        queryClient.setQueryData<BoardDetailDTO>(boardQueryKey, {
+          ...previous,
+          cards: previous.cards.map((c) =>
+            c.id === cardId ? { ...c, ...patch } : c,
+          ),
+        })
+      }
+
+      return { previous }
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(boardQueryKey, context.previous)
+      }
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+    },
+  })
+
+  const deleteCardMutation = useMutation({
+    mutationFn: (cardId: string) => deleteCard(boardId, cardId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      setSelectedCard(null)
+    },
+  })
+
+  const createTagMutation = useMutation({
+    mutationFn: ({ name, pattern }: { name: string; pattern: TagPattern }) =>
+      createTag(boardId, { name, pattern }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: boardQueryKey })
+    },
+  })
+
+  // -------------------------------------------------------------------------
+  // DnD Handlers (optimistic)
+  // -------------------------------------------------------------------------
+
+  const handleCardMove = (
+    cardId: string,
+    fromColumnId: string,
+    toColumnId: string,
+    overCardId: string | null,
+  ) => {
+    const card = cards.find((c) => c.id === cardId)
+    if (!card) return
+
+    let newPosition: string
+
+    if (fromColumnId === toColumnId) {
+      // Same column reorder.
+      const colCards = cards
+        .filter((c) => c.columnId === toColumnId)
+        .map((c) => ({ id: c.id, position: c.position }))
+      newPosition = computeMoveRank(colCards, cardId, overCardId)
+    } else {
+      // Cross-column move.
+      const targetCards = cards
+        .filter((c) => c.columnId === toColumnId)
+        .map((c) => ({ id: c.id, position: c.position }))
+      newPosition = computeCrossColumnRank(targetCards, overCardId)
+    }
+
+    updateCardMutation.mutate({
+      cardId,
+      patch: {
+        columnId: toColumnId,
+        position: newPosition,
+      },
+    })
+  }
+
+  const handleColumnMove = (columnId: string, overColumnId: string | null) => {
+    const colItems = sortedColumns.map((c) => ({
+      id: c.id,
+      position: c.position,
+    }))
+    const newPosition = computeMoveRank(colItems, columnId, overColumnId)
+
+    updateColumnMutation.mutate({
+      columnId,
+      patch: { position: newPosition },
+    })
+  }
+
+  // -------------------------------------------------------------------------
+  // Card modal handlers
+  // -------------------------------------------------------------------------
+
+  const handleCardUpdate = (patch: {
+    title?: string
+    description?: string | null
+    columnId?: string
+    tagIds?: string[]
+    assigneeIds?: string[]
+  }) => {
+    if (!selectedCard) return
+    updateCardMutation.mutate({ cardId: selectedCard.id, patch })
+    // Keep selected card in sync.
+    setSelectedCard((prev) => (prev ? { ...prev, ...patch } : null))
+  }
+
+  const handleCardDelete = () => {
+    if (!selectedCard) return
+    deleteCardMutation.mutate(selectedCard.id)
+  }
+
+  const handleCreateTag = (name: string, pattern: TagPattern) => {
+    createTagMutation.mutate({ name, pattern })
+  }
+
+  // -------------------------------------------------------------------------
+  // Board title inline edit
+  // -------------------------------------------------------------------------
+
+  const handleTitleSubmit = () => {
+    const trimmed = titleValue.trim()
+    if (trimmed && trimmed !== board.title) {
+      boardMutation.mutate({ title: trimmed })
+    }
+    setEditingTitle(false)
+  }
+
+  const toggleTagFilter = (tagId: string) => {
+    setActiveTagIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(tagId)) {
+        next.delete(tagId)
+      } else {
+        next.add(tagId)
+      }
+      return next
+    })
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[var(--color-bg)]">
+      <Navbar
+        user={me ?? null}
+        breadcrumb={[{ label: board.title }]}
+      />
+
+      {/* Board header */}
+      <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
+        <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-4">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-4 min-w-0">
+              {/* Editable title */}
+              {editingTitle && perms.canManageBoard ? (
+                <input
+                  type="text"
+                  value={titleValue}
+                  onChange={(e) => setTitleValue(e.target.value)}
+                  onBlur={handleTitleSubmit}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleTitleSubmit()
+                    if (e.key === 'Escape') setEditingTitle(false)
+                  }}
+                  autoFocus
+                  className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3 py-1.5 text-xl font-semibold text-[var(--color-fg)] outline-none focus:border-[var(--color-fg-muted)]"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (perms.canManageBoard) {
+                      setTitleValue(board.title)
+                      setEditingTitle(true)
+                    }
+                  }}
+                  className={`text-xl font-semibold text-[var(--color-fg)] truncate ${
+                    perms.canManageBoard
+                      ? 'hover:underline underline-offset-4 cursor-text'
+                      : ''
+                  }`}
+                >
+                  {board.title}
+                </button>
+              )}
+
+              {/* SSE indicator */}
+              <div
+                className="flex items-center gap-1.5"
+                title={sseConnected ? 'Live updates connected' : 'Reconnecting…'}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full transition-colors ${
+                    sseConnected
+                      ? 'bg-[var(--color-fg)]'
+                      : 'bg-[var(--color-muted)] animate-pulse'
+                  }`}
+                />
+                <span className="text-xs text-[var(--color-muted)]">
+                  {sseConnected ? 'Live' : 'Offline'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              {/* Member avatars */}
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--color-surface-raised)] transition-colors"
+                title="View members"
+              >
+                <AvatarStack members={memberSummaries} size={26} max={5} />
+                <Users size={15} className="text-[var(--color-muted)]" />
+              </button>
+
+              {/* Board settings */}
+              {perms.canManageBoard && (
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className="flex items-center gap-2 rounded-lg border border-[var(--color-border-strong)] px-3.5 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                >
+                  <Settings size={15} />
+                  Board Settings
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Tag filter bar */}
+          {tags.length > 0 && (
+            <div className="mt-3 flex items-center gap-2 flex-wrap">
+              <span className="text-xs text-[var(--color-muted)]">Filter:</span>
+              {tags.map((tag) => (
+                <TagBadge
+                  key={tag.id}
+                  name={tag.name}
+                  pattern={tag.pattern}
+                  active={activeTagIds.has(tag.id)}
+                  onClick={() => toggleTagFilter(tag.id)}
+                  size="sm"
+                />
+              ))}
+              {activeTagIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTagIds(new Set())}
+                  className="text-xs text-[var(--color-muted)] hover:text-[var(--color-fg)] underline underline-offset-2 transition-colors"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Kanban canvas */}
+      <div className="flex-1 overflow-x-auto">
+        <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-6">
+          <KanbanBoard
+            columns={sortedColumns}
+            cards={filteredCards}
+            tags={tags}
+            members={memberSummaries}
+            canWrite={perms.canWrite}
+            canManage={perms.canManageBoard}
+            onCardClick={setSelectedCard}
+            onColumnRename={(columnId, title) =>
+              updateColumnMutation.mutate({ columnId, patch: { title } })
+            }
+            onColumnDelete={(columnId) =>
+              deleteColumnMutation.mutate(columnId)
+            }
+            onCardQuickAdd={(columnId, title) =>
+              createCardMutation.mutate({ columnId, title })
+            }
+            onCardMove={handleCardMove}
+            onColumnMove={handleColumnMove}
+            onAddColumn={(title) => createColumnMutation.mutate(title)}
+          />
+        </div>
+      </div>
+
+      {/* Card detail modal */}
+      <CardModal
+        card={selectedCard}
+        columns={sortedColumns}
+        tags={tags}
+        members={members}
+        canWrite={perms.canWrite}
+        onClose={() => setSelectedCard(null)}
+        onUpdate={handleCardUpdate}
+        onDelete={handleCardDelete}
+        onCreateTag={handleCreateTag}
+      />
+
+      {/* Board settings modal */}
+      <BoardSettingsModal
+        board={board}
+        members={members}
+        currentUserId={me?.id ?? ''}
+        currentUserRole={currentUserRole}
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onUpdateBoard={(patch) => boardMutation.mutate(patch)}
+        onDeleteBoard={() => deleteBoardMutation.mutate()}
+        onAddMember={(email, role) =>
+          addMemberMutation.mutate({ email, role })
+        }
+        onUpdateMember={(userId, role) =>
+          updateMemberMutation.mutate({ userId, role })
+        }
+        onRemoveMember={(userId) => removeMemberMutation.mutate(userId)}
+      />
+    </div>
+  )
+}

@@ -1,0 +1,393 @@
+/**
+ * Account & Agent API Keys settings page.
+ *
+ * Profile section: edit display name, customize avatar seed with live
+ * Winkfold preview.
+ *
+ * API Keys section: list keys, create named keys (shown once in a copyable
+ * box with MCP config snippet), and revoke keys.
+ */
+
+import { useState, useEffect } from 'react'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { Copy, Check, Plus, Trash2, Key } from 'lucide-react'
+import { Navbar } from '~/components/Navbar'
+import { Avatar, useWinkfoldStyle } from '~/components/Avatar'
+import { ConfirmDialog } from '~/components/Modal'
+import { authClient } from '~/lib/auth-client'
+import { buildAvatarUrl } from '~/lib/avatar'
+import {
+  getMe,
+  updateMe,
+  listApiKeys,
+  createApiKey,
+  revokeApiKey,
+} from '~/lib/api-client'
+
+export const Route = createFileRoute('/settings')({
+  component: SettingsPage,
+})
+
+function SettingsPage() {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const winkfoldStyle = useWinkfoldStyle()
+
+  const { data: session, isPending: sessionPending } =
+    authClient.useSession()
+
+  const { data: me } = useQuery({
+    queryKey: ['me'],
+    queryFn: getMe,
+    enabled: !!session,
+    retry: false,
+  })
+
+  const { data: apiKeys } = useQuery({
+    queryKey: ['api-keys'],
+    queryFn: listApiKeys,
+    enabled: !!session,
+  })
+
+  // Profile form state.
+  const [displayName, setDisplayName] = useState('')
+  const [avatarSeed, setAvatarSeed] = useState('')
+  const [profileSaved, setProfileSaved] = useState(false)
+
+  // API key creation state.
+  const [newKeyName, setNewKeyName] = useState('')
+  const [createdKey, setCreatedKey] = useState<{
+    name: string
+    keyValue: string
+  } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [revokeKeyId, setRevokeKeyId] = useState<string | null>(null)
+
+  // Sync form when me loads.
+  useEffect(() => {
+    if (me) {
+      setDisplayName(me.name)
+      setAvatarSeed(me.avatarSeed ?? '')
+    }
+  }, [me])
+
+  // Redirect to login when unauthenticated.
+  if (!sessionPending && !session) {
+    navigate({ to: '/login' })
+    return null
+  }
+
+  const updateMeMutation = useMutation({
+    mutationFn: updateMe,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['me'] })
+      setProfileSaved(true)
+      setTimeout(() => setProfileSaved(false), 2000)
+    },
+  })
+
+  const createKeyMutation = useMutation({
+    mutationFn: createApiKey,
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['api-keys'] })
+      setCreatedKey({ name: newKeyName, keyValue: data.keyValue })
+      setNewKeyName('')
+    },
+  })
+
+  const revokeKeyMutation = useMutation({
+    mutationFn: revokeApiKey,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['api-keys'] })
+    },
+  })
+
+  const handleSaveProfile = () => {
+    updateMeMutation.mutate({
+      name: displayName.trim(),
+      avatarSeed: avatarSeed.trim() || null,
+    })
+  }
+
+  const handleCreateKey = () => {
+    const name = newKeyName.trim()
+    if (name) {
+      createKeyMutation.mutate(name)
+    }
+  }
+
+  const handleCopyKey = async () => {
+    if (!createdKey) return
+    await navigator.clipboard.writeText(createdKey.keyValue)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  const mcpConfigSnippet = createdKey
+    ? `{
+  "mcpServers": {
+    "klui-board": {
+      "url": "${typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'}/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${createdKey.keyValue}"
+      }
+    }
+  }
+}`
+    : ''
+
+  // Preview avatar URL.
+  const previewSeed = avatarSeed.trim() || me?.id || 'preview'
+  const previewAvatarUrl = me
+    ? buildAvatarUrl(previewSeed, winkfoldStyle)
+    : ''
+
+  const user = me ?? null
+
+  return (
+    <div className="min-h-screen bg-[var(--color-bg)]">
+      <Navbar user={user} breadcrumb={[{ label: 'Settings' }]} />
+
+      <main className="mx-auto max-w-3xl px-4 sm:px-6 py-8 space-y-10">
+        <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-fg)]">
+          Settings
+        </h1>
+
+        {/* Profile section */}
+        <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
+          <h2 className="mb-5 text-lg font-semibold text-[var(--color-fg)]">
+            Profile
+          </h2>
+
+          <div className="flex items-start gap-6 flex-wrap">
+            {/* Avatar preview */}
+            <div className="flex flex-col items-center gap-2">
+              <div className="relative">
+                {me && previewAvatarUrl ? (
+                  <img
+                    src={previewAvatarUrl}
+                    alt="Avatar preview"
+                    width={80}
+                    height={80}
+                    className="rounded-full border-2 border-[var(--color-border-strong)] grayscale contrast-125"
+                  />
+                ) : (
+                  <Avatar
+                    userId={me?.id ?? ''}
+                    name={displayName || 'User'}
+                    avatarSeed={avatarSeed || null}
+                    size={80}
+                  />
+                )}
+              </div>
+              <span className="text-xs text-[var(--color-muted)]">
+                Style: {winkfoldStyle}
+              </span>
+            </div>
+
+            {/* Form fields */}
+            <div className="flex-1 min-w-[250px] space-y-4">
+              <div>
+                <label
+                  htmlFor="display-name"
+                  className="mb-1.5 block text-sm font-medium text-[var(--color-fg)]"
+                >
+                  Display Name
+                </label>
+                <input
+                  id="display-name"
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3.5 py-2.5 text-sm text-[var(--color-fg)] outline-none focus:border-[var(--color-fg-muted)] transition-colors"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="avatar-seed"
+                  className="mb-1.5 block text-sm font-medium text-[var(--color-fg)]"
+                >
+                  Avatar Seed
+                </label>
+                <input
+                  id="avatar-seed"
+                  type="text"
+                  value={avatarSeed}
+                  onChange={(e) => setAvatarSeed(e.target.value)}
+                  placeholder={me?.id ?? 'Leave empty to use user ID'}
+                  className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3.5 py-2.5 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-fg-muted)] transition-colors"
+                />
+                <p className="mt-1.5 text-xs text-[var(--color-muted)]">
+                  Customize the seed to change your Winkfold avatar. Leave
+                  empty to use your user ID.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSaveProfile}
+                  disabled={
+                    updateMeMutation.isPending || !displayName.trim()
+                  }
+                  className="rounded-lg bg-[var(--color-fg)] px-4 py-2 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                >
+                  {updateMeMutation.isPending ? 'Saving…' : 'Save Profile'}
+                </button>
+                {profileSaved && (
+                  <span className="flex items-center gap-1.5 text-sm text-[var(--color-fg-muted)]">
+                    <Check size={15} />
+                    Saved
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* API Keys section */}
+        <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-[var(--color-fg)]">
+                Agent API Keys
+              </h2>
+              <p className="mt-1 text-sm text-[var(--color-muted)]">
+                Keys for MCP clients and automation agents.
+              </p>
+            </div>
+            <Key size={20} className="text-[var(--color-muted)]" />
+          </div>
+
+          {/* Create new key */}
+          <div className="mb-6 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newKeyName}
+                onChange={(e) => setNewKeyName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleCreateKey()
+                }}
+                placeholder="Key name (e.g. Claude Code, OpenBot)"
+                className="flex-1 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3.5 py-2.5 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-fg-muted)] transition-colors"
+              />
+              <button
+                type="button"
+                onClick={handleCreateKey}
+                disabled={createKeyMutation.isPending || !newKeyName.trim()}
+                className="flex items-center gap-2 rounded-lg bg-[var(--color-fg)] px-4 py-2.5 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+              >
+                <Plus size={15} />
+                Create
+              </button>
+            </div>
+          </div>
+
+          {/* Created key — shown once */}
+          {createdKey && (
+            <div className="mb-6 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] p-4">
+              <p className="mb-2 text-sm font-medium text-[var(--color-fg)]">
+                Key created: {createdKey.name}
+              </p>
+              <p className="mb-3 text-xs text-[var(--color-muted)]">
+                Copy this key now. It will not be shown again.
+              </p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 overflow-x-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2.5 font-mono text-xs text-[var(--color-fg)] whitespace-nowrap">
+                  {createdKey.keyValue}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopyKey}
+                  className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] px-3 py-2.5 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                >
+                  {copied ? <Check size={15} /> : <Copy size={15} />}
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+
+              {/* MCP config snippet */}
+              <div className="mt-4">
+                <p className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--color-muted)]">
+                  MCP Config
+                </p>
+                <pre className="overflow-x-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4 font-mono text-xs text-[var(--color-fg-muted)]">
+                  {mcpConfigSnippet}
+                </pre>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCreatedKey(null)}
+                className="mt-3 text-xs text-[var(--color-muted)] hover:text-[var(--color-fg)] underline underline-offset-2 transition-colors"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {/* Key list */}
+          {apiKeys && apiKeys.length > 0 ? (
+            <div className="space-y-2">
+              {apiKeys.map((key) => (
+                <div
+                  key={key.id}
+                  className="flex items-center justify-between rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-[var(--color-fg)]">
+                      {key.name ?? 'Unnamed key'}
+                    </p>
+                    <p className="mt-0.5 font-mono text-xs text-[var(--color-muted)]">
+                      {key.prefix}
+                      {key.start ? `…${key.start}` : ''}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[var(--color-muted)]">
+                      Created{' '}
+                      {new Date(key.createdAt).toLocaleDateString()}
+                      {key.lastRequest &&
+                        ` · Last used ${new Date(key.lastRequest).toLocaleDateString()}`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRevokeKeyId(key.id)}
+                    className="ml-4 shrink-0 rounded-lg p-2 text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                    aria-label={`Revoke ${key.name ?? 'key'}`}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-8 text-center text-sm text-[var(--color-muted)]">
+              No API keys yet. Create one above to connect an agent.
+            </p>
+          )}
+        </section>
+      </main>
+
+      {/* Revoke confirmation */}
+      <ConfirmDialog
+        open={!!revokeKeyId}
+        onClose={() => setRevokeKeyId(null)}
+        onConfirm={() => {
+          if (revokeKeyId) {
+            revokeKeyMutation.mutate(revokeKeyId)
+          }
+        }}
+        title="Revoke API Key"
+        message="Are you sure you want to revoke this API key? Any agents using it will immediately lose access. This cannot be undone."
+        confirmLabel="Revoke Key"
+      />
+    </div>
+  )
+}
