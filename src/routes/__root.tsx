@@ -23,7 +23,12 @@ export const Route = createRootRouteWithContext<{
         content: 'Open-source, self-hosted Kanban board.',
       },
     ],
-    links: [{ rel: 'stylesheet', href: appCss }],
+    links: [
+      { rel: 'stylesheet', href: appCss },
+      { rel: 'icon', type: 'image/svg+xml', href: '/logos/klui-white.svg', media: '(prefers-color-scheme: dark)' },
+      { rel: 'icon', type: 'image/svg+xml', href: '/logos/klui-dark.svg', media: '(prefers-color-scheme: light)' },
+      { rel: 'icon', type: 'image/png', href: '/logos/klui-white.png' },
+    ],
     scripts: [
       {
         // Apply persisted theme before first paint to prevent FOUC.

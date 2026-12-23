@@ -8,6 +8,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { Moon, Sun, ChevronDown, Settings, Key, LogOut } from 'lucide-react'
 import { useTheme } from '~/hooks/use-theme'
 import { Avatar } from '~/components/Avatar'
+import { KluiLogo } from '~/components/KluiLogo'
 import { authClient } from '~/lib/auth-client'
 import type { UserDTO } from '~/types/kanban'
 
@@ -55,10 +56,7 @@ export function Navbar({ user, breadcrumb }: NavbarProps) {
             to="/"
             className="flex items-center gap-2 font-semibold text-[var(--color-fg)] hover:opacity-80 transition-opacity shrink-0"
           >
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--color-fg)] text-[var(--color-bg)] text-sm font-bold">
-              K
-            </div>
-            <span className="hidden sm:inline">Klui Board</span>
+            <KluiLogo height={22} showBoardSuffix />
           </Link>
 
           {breadcrumb && breadcrumb.length > 0 && (

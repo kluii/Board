@@ -10,6 +10,7 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { authClient } from '~/lib/auth-client'
 import { getConfig } from '~/lib/api-client'
+import { KluiLogo } from '~/components/KluiLogo'
 
 export const Route = createFileRoute('/login')({
   component: LoginPage,
@@ -56,8 +57,8 @@ function LoginPage() {
       <div className="w-full max-w-sm">
         {/* Logo */}
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--color-fg)] text-[var(--color-bg)] text-xl font-bold">
-            K
+          <div className="mb-4 flex justify-center">
+            <KluiLogo height={40} />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-fg)]">
             Klui Board
