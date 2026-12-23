@@ -174,8 +174,10 @@ export type BoardEventPayload =
   | { type: 'card.moved'; data: { cardId: string; fromColumnId: string; toColumnId: string; position: string } }
   | { type: 'card.deleted'; data: { cardId: string; columnId: string } }
   | { type: 'tag.created'; data: { tag: TagDTO } }
+  | { type: 'tag.updated'; data: { tag: TagDTO } }
   | { type: 'tag.deleted'; data: { tagId: string } }
   | { type: 'member.added'; data: { member: BoardMemberDTO } }
+  | { type: 'member.updated'; data: { member: BoardMemberDTO } }
   | { type: 'member.removed'; data: { userId: string } }
 
 /** Envelope pushed over SSE and PostgreSQL NOTIFY. */

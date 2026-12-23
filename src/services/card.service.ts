@@ -275,7 +275,18 @@ export async function updateCard(
     updates.description = input.description?.trim() || null
   }
   if (input.columnId !== undefined) updates.columnId = input.columnId
-  if (input.position !== undefined) updates.position = input.position
+  if (input.position !== undefined) {
+    updates.position = input.position
+  } else if (
+    input.columnId !== undefined &&
+    input.columnId !== existingCard.columnId
+  ) {
+    // Column changed without an explicit position — append to the end of
+    // the target column so the card does not keep a stale rank that may
+    // collide with cards already there.
+    const last = await getLastCardPosition(input.columnId)
+    updates.position = last === null ? initialRank() : rankAfter(last)
+  }
 
   await db.update(cards).set(updates).where(eq(cards.id, cardId))
 
@@ -361,13 +372,24 @@ export async function moveCard(
 
   let newPosition: string
 
+  // Reject self-reference: a card cannot be placed before/after itself.
+  if (input.beforeCardId === cardId || input.afterCardId === cardId) {
+    throw badRequest('Cannot reference the card being moved')
+  }
+
   if (input.position) {
     newPosition = input.position
   } else if (input.beforeCardId) {
     const before = await db
       .select({ position: cards.position })
       .from(cards)
-      .where(eq(cards.id, input.beforeCardId))
+      .where(
+        and(
+          eq(cards.id, input.beforeCardId),
+          eq(cards.boardId, boardId),
+          eq(cards.columnId, input.targetColumnId),
+        ),
+      )
       .limit(1)
     if (!before[0]) throw notFound('Reference card not found')
     newPosition = rankBefore(before[0].position)
@@ -375,7 +397,13 @@ export async function moveCard(
     const after = await db
       .select({ position: cards.position })
       .from(cards)
-      .where(eq(cards.id, input.afterCardId))
+      .where(
+        and(
+          eq(cards.id, input.afterCardId),
+          eq(cards.boardId, boardId),
+          eq(cards.columnId, input.targetColumnId),
+        ),
+      )
       .limit(1)
     if (!after[0]) throw notFound('Reference card not found')
     newPosition = rankAfter(after[0].position)

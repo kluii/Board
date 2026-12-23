@@ -164,6 +164,11 @@ export async function moveColumn(
     .limit(1)
   if (!existing[0]) throw notFound('Column not found')
 
+  // Reject self-reference: a column cannot be placed before/after itself.
+  if (input.beforeColumnId === columnId || input.afterColumnId === columnId) {
+    throw badRequest('Cannot reference the column being moved')
+  }
+
   let newPosition: string
 
   if (input.position) {
@@ -172,7 +177,9 @@ export async function moveColumn(
     const before = await db
       .select({ position: columns.position })
       .from(columns)
-      .where(eq(columns.id, input.beforeColumnId))
+      .where(
+        and(eq(columns.id, input.beforeColumnId), eq(columns.boardId, boardId)),
+      )
       .limit(1)
     if (!before[0]) throw notFound('Target column not found')
     newPosition = rankBefore(before[0].position)
@@ -180,7 +187,9 @@ export async function moveColumn(
     const after = await db
       .select({ position: columns.position })
       .from(columns)
-      .where(eq(columns.id, input.afterColumnId))
+      .where(
+        and(eq(columns.id, input.afterColumnId), eq(columns.boardId, boardId)),
+      )
       .limit(1)
     if (!after[0]) throw notFound('Target column not found')
     newPosition = rankAfter(after[0].position)

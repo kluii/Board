@@ -129,6 +129,12 @@ export async function updateTag(
     updates.pattern = input.pattern
   }
 
+  // Empty PATCH {} — nothing to update. Return the existing tag as-is
+  // instead of running an UPDATE with an empty SET clause (which 500s).
+  if (Object.keys(updates).length === 0) {
+    return toTagDTO(existing[0])
+  }
+
   const rows = await db
     .update(tags)
     .set(updates)
@@ -137,7 +143,7 @@ export async function updateTag(
 
   const tag = toTagDTO(rows[0])
   await publishBoardEvent(boardId, {
-    type: 'tag.created',
+    type: 'tag.updated',
     at: new Date().toISOString(),
     data: { tag },
   })

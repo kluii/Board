@@ -17,9 +17,9 @@ import { forbidden, notFound } from './errors'
 export async function getMembership(
   boardId: string,
   userId: string,
-): Promise<{ role: BoardRole } | null> {
+): Promise<{ role: BoardRole; createdAt: Date } | null> {
   const rows = await db
-    .select({ role: boardMembers.role })
+    .select({ role: boardMembers.role, createdAt: boardMembers.createdAt })
     .from(boardMembers)
     .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, userId)))
     .limit(1)

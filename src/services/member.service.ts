@@ -97,44 +97,62 @@ export async function updateMemberRole(
     throw badRequest('Invalid role')
   }
 
-  const existing = await getMembership(boardId, targetUserId)
-  if (!existing) throw notFound('Member not found on this board')
-
-  // Prevent demoting the last owner.
-  if (existing.role === 'owner' && input.role !== 'owner') {
-    const owners = await db
-      .select({ userId: boardMembers.userId })
+  // Wrap the last-owner guard and the mutation in a single transaction.
+  // Owner rows are locked WITH FOR UPDATE so two concurrent requests cannot
+  // both read "2 owners" and then both demote, leaving the board with 0 owners.
+  const member = await db.transaction(async (tx) => {
+    const existingRows = await tx
+      .select({
+        role: boardMembers.role,
+        createdAt: boardMembers.createdAt,
+      })
       .from(boardMembers)
-      .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.role, 'owner')))
-    if (owners.length <= 1) {
-      throw forbidden('Cannot demote the last owner of the board')
+      .where(
+        and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, targetUserId)),
+      )
+      .limit(1)
+      .for('update')
+    const existing = existingRows[0]
+    if (!existing) throw notFound('Member not found on this board')
+
+    // Prevent demoting the last owner. Owner rows are locked by the FOR UPDATE
+    // above only for the target row; lock all owner rows explicitly here.
+    if (existing.role === 'owner' && input.role !== 'owner') {
+      const owners = await tx
+        .select({ userId: boardMembers.userId })
+        .from(boardMembers)
+        .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.role, 'owner')))
+        .for('update')
+      if (owners.length <= 1) {
+        throw forbidden('Cannot demote the last owner of the board')
+      }
     }
-  }
 
-  await db
-    .update(boardMembers)
-    .set({ role: input.role })
-    .where(
-      and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, targetUserId)),
-    )
+    await tx
+      .update(boardMembers)
+      .set({ role: input.role })
+      .where(
+        and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, targetUserId)),
+      )
 
-  const userRows = await db
-    .select({ name: userTable.name, email: userTable.email })
-    .from(userTable)
-    .where(eq(userTable.id, targetUserId))
-    .limit(1)
+    const userRows = await tx
+      .select({ name: userTable.name, email: userTable.email })
+      .from(userTable)
+      .where(eq(userTable.id, targetUserId))
+      .limit(1)
 
-  const member: BoardMemberDTO = {
-    boardId,
-    userId: targetUserId,
-    role: input.role,
-    createdAt: new Date().toISOString(),
-    userName: userRows[0]?.name,
-    userEmail: userRows[0]?.email,
-  }
+    return {
+      boardId,
+      userId: targetUserId,
+      role: input.role,
+      createdAt: existing.createdAt.toISOString(),
+      userName: userRows[0]?.name,
+      userEmail: userRows[0]?.email,
+    } satisfies BoardMemberDTO
+  })
 
   await publishBoardEvent(boardId, {
-    type: 'member.added',
+    type: 'member.updated',
     at: new Date().toISOString(),
     data: { member },
   })
@@ -158,25 +176,39 @@ export async function removeMember(
   await assertBoardExists(boardId)
   await assertCanManage(boardId, user)
 
-  const existing = await getMembership(boardId, targetUserId)
-  if (!existing) throw notFound('Member not found on this board')
-
-  // Prevent removing the last owner.
-  if (existing.role === 'owner') {
-    const owners = await db
-      .select({ userId: boardMembers.userId })
+  // Wrap the last-owner guard and the delete in a single transaction with
+  // FOR UPDATE locks so concurrent removals cannot leave the board with
+  // zero owners.
+  await db.transaction(async (tx) => {
+    const existingRows = await tx
+      .select({ role: boardMembers.role })
       .from(boardMembers)
-      .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.role, 'owner')))
-    if (owners.length <= 1) {
-      throw forbidden('Cannot remove the last owner of the board')
-    }
-  }
+      .where(
+        and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, targetUserId)),
+      )
+      .limit(1)
+      .for('update')
+    const existing = existingRows[0]
+    if (!existing) throw notFound('Member not found on this board')
 
-  await db
-    .delete(boardMembers)
-    .where(
-      and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, targetUserId)),
-    )
+    // Prevent removing the last owner.
+    if (existing.role === 'owner') {
+      const owners = await tx
+        .select({ userId: boardMembers.userId })
+        .from(boardMembers)
+        .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.role, 'owner')))
+        .for('update')
+      if (owners.length <= 1) {
+        throw forbidden('Cannot remove the last owner of the board')
+      }
+    }
+
+    await tx
+      .delete(boardMembers)
+      .where(
+        and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, targetUserId)),
+      )
+  })
 
   await publishBoardEvent(boardId, {
     type: 'member.removed',

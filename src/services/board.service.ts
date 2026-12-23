@@ -80,31 +80,23 @@ export async function listBoardsForUser(
 ): Promise<BoardSummary[]> {
   const isAdmin = user.role === 'admin'
 
-  // Admins see all boards; everyone else sees only their memberships.
-  const membershipFilter = isAdmin
-    ? undefined
-    : eq(boardMembers.userId, user.id)
-
-  const rows = await db
-    .select({
-      board: boards,
-      role: boardMembers.role,
-    })
-    .from(boards)
-    .innerJoin(
-      boardMembers,
-      eq(boards.id, boardMembers.boardId),
-    )
-    .where(membershipFilter)
-    .orderBy(desc(boards.updatedAt))
-
-  // The join above only returns boards the admin is a member of.
-  // Admins should see all boards — handle separately.
+  // Admins see all boards — skip the membership join entirely rather than
+  // executing an unfiltered join and discarding the role column.
   const entries = isAdmin
     ? (
         await db.select().from(boards).orderBy(desc(boards.updatedAt))
       ).map((b) => ({ board: b, role: 'owner' as BoardRole }))
-    : rows.map((r) => ({ board: r.board, role: r.role as BoardRole }))
+    : (
+        await db
+          .select({
+            board: boards,
+            role: boardMembers.role,
+          })
+          .from(boards)
+          .innerJoin(boardMembers, eq(boards.id, boardMembers.boardId))
+          .where(eq(boardMembers.userId, user.id))
+          .orderBy(desc(boards.updatedAt))
+      ).map((r) => ({ board: r.board, role: r.role as BoardRole }))
 
   const membersByBoard = await loadMembersByBoard(
     entries.map((e) => e.board.id),
