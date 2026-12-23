@@ -234,7 +234,7 @@ export function BoardSettingsModal({
                             onClick={() =>
                               setConfirmRemoveUserId(member.userId)
                             }
-                            className="rounded-lg p-1.5 text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                            className="rounded-lg p-1.5 text-red-600 hover:bg-red-600/10 dark:text-red-500 dark:hover:bg-red-500/10 transition-colors"
                             aria-label={`Remove ${member.userName}`}
                           >
                             <Trash2 size={15} />
@@ -304,14 +304,14 @@ export function BoardSettingsModal({
 
             {/* Danger zone */}
             {isOwner && (
-              <div className="rounded-lg border border-[var(--color-border-strong)] p-4">
-                <p className="mb-3 text-xs font-medium uppercase tracking-wider text-[var(--color-muted)]">
+              <div className="rounded-lg border border-red-600/30 p-4">
+                <p className="mb-3 text-xs font-medium uppercase tracking-wider text-red-600 dark:text-red-500">
                   Danger Zone
                 </p>
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteBoard(true)}
-                  className="flex items-center gap-2 rounded-lg border border-[var(--color-border-strong)] px-4 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                  className="flex items-center gap-2 rounded-lg border border-red-600/50 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-600 hover:text-white hover:border-red-600 dark:text-red-500 dark:border-red-500/50 dark:hover:bg-red-600 dark:hover:text-white dark:hover:border-red-600 transition-colors"
                 >
                   <Trash2 size={15} />
                   Delete Board

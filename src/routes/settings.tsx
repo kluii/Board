@@ -378,7 +378,7 @@ function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setRevokeKeyId(key.id)}
-                    className="ml-4 shrink-0 rounded-lg p-2 text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                    className="ml-4 shrink-0 rounded-lg p-2 text-red-600 hover:bg-red-600/10 dark:text-red-500 dark:hover:bg-red-500/10 transition-colors"
                     aria-label={`Revoke ${key.name ?? 'key'}`}
                   >
                     <Trash2 size={16} />

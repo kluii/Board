@@ -192,7 +192,7 @@ export function BoardColumn({
                       setConfirmDelete(true)
                       setMenuOpen(false)
                     }}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-sm text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] transition-colors"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-600/10 dark:text-red-500 dark:hover:bg-red-500/10 transition-colors"
                   >
                     <Trash2 size={14} />
                     Delete
