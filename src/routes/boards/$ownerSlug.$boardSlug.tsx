@@ -615,17 +615,17 @@ function BoardPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--color-bg)]">
+    <div className="flex h-screen flex-col overflow-hidden bg-[var(--color-bg)]">
       <Navbar
         user={me ?? null}
         breadcrumb={[{ label: board.title }]}
       />
 
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Main column: header + canvas */}
-        <div className="flex flex-1 flex-col min-w-0">
+        <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden">
           {/* Board header */}
-          <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
+          <div className="shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
             <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-4">
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div className="flex items-center gap-4 min-w-0">
@@ -682,7 +682,7 @@ function BoardPage() {
                         }
                       }}
                       placeholder="Search cards…"
-                      className="w-48 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] py-2 pl-9 pr-8 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-border-strong)] transition-colors"
+                      className="h-9 w-48 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] pl-9 pr-8 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-border-strong)] transition-colors"
                     />
                     {searchQuery && (
                       <button
@@ -700,7 +700,7 @@ function BoardPage() {
                   <button
                     type="button"
                     onClick={() => setSettingsOpen(true)}
-                    className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--color-surface-raised)] transition-colors"
+                    className="flex h-9 items-center gap-2 rounded-lg px-2 hover:bg-[var(--color-surface-raised)] transition-colors"
                     title="View members"
                   >
                     <AvatarStack members={memberSummaries} size={26} max={5} />
@@ -712,7 +712,7 @@ function BoardPage() {
                     <button
                       type="button"
                       onClick={() => setFilterOpen((v) => !v)}
-                      className="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                      className="flex h-9 items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
                     >
                       <Filter size={15} />
                       Filter
@@ -748,7 +748,13 @@ function BoardPage() {
                         )}
 
                         {/* Assignees section */}
-                        <div className="mb-4">
+                        <div
+                          className={
+                            tags.length > 0
+                              ? 'mb-4 border-t border-[var(--color-border)] pt-4'
+                              : 'mb-4'
+                          }
+                        >
                           <p className="mb-2 text-xs font-medium text-[var(--color-muted)]">
                             Assignees
                           </p>
@@ -812,7 +818,7 @@ function BoardPage() {
                   <button
                     type="button"
                     onClick={() => setActivityOpen((v) => !v)}
-                    className={`flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors ${
+                    className={`flex h-9 items-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors ${
                       activityOpen
                         ? 'border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] text-[var(--color-fg)]'
                         : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)]'
@@ -827,10 +833,10 @@ function BoardPage() {
                     <button
                       type="button"
                       onClick={() => setSettingsOpen(true)}
-                      className="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                      className="flex h-9 items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
                     >
                       <Settings size={15} />
-                      Board Settings
+                      Settings
                     </button>
                   )}
                 </div>
@@ -840,7 +846,7 @@ function BoardPage() {
 
           {/* Filter status banner */}
           {isFiltered && (
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
+            <div className="shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
               <div className="mx-auto flex max-w-screen-2xl items-center justify-between px-4 sm:px-6 py-2">
                 <p className="text-xs text-[var(--color-muted)]">
                   Showing {filteredCards.length} of {cards.length} cards
@@ -856,32 +862,31 @@ function BoardPage() {
             </div>
           )}
 
-          {/* Kanban canvas */}
-          <div className="flex-1 overflow-x-auto">
-            <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-6">
-              <KanbanBoard
-                columns={sortedColumns}
-                cards={filteredCards}
-                tags={tags}
-                members={memberSummaries}
-                canWrite={perms.canWrite && !isFiltered}
-                canManage={perms.canManageBoard}
-                onCardClick={(card) => setSelectedCardId(card.id)}
-                onColumnRename={(columnId, title) =>
-                  updateColumnMutation.mutate({ columnId, patch: { title } })
-                }
-                onColumnDelete={(columnId) =>
-                  deleteColumnMutation.mutate(columnId)
-                }
-                onCardQuickAdd={(columnId, title) =>
-                  createCardMutation.mutate({ columnId, title })
-                }
-                onCardMove={handleCardMove}
-                onColumnMove={handleColumnMove}
-                onAddColumn={(title) => createColumnMutation.mutate(title)}
-                onDraggingChange={handleDraggingChange}
-              />
-            </div>
+          {/* Kanban canvas — the single horizontal scroll container, pinned
+              to the bottom edge of the viewport by the height chain above. */}
+          <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden">
+            <KanbanBoard
+              columns={sortedColumns}
+              cards={filteredCards}
+              tags={tags}
+              members={memberSummaries}
+              canWrite={perms.canWrite && !isFiltered}
+              canManage={perms.canManageBoard}
+              onCardClick={(card) => setSelectedCardId(card.id)}
+              onColumnRename={(columnId, title) =>
+                updateColumnMutation.mutate({ columnId, patch: { title } })
+              }
+              onColumnDelete={(columnId) =>
+                deleteColumnMutation.mutate(columnId)
+              }
+              onCardQuickAdd={(columnId, title) =>
+                createCardMutation.mutate({ columnId, title })
+              }
+              onCardMove={handleCardMove}
+              onColumnMove={handleColumnMove}
+              onAddColumn={(title) => createColumnMutation.mutate(title)}
+              onDraggingChange={handleDraggingChange}
+            />
           </div>
         </div>
 

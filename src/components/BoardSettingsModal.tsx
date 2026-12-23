@@ -114,7 +114,7 @@ export function BoardSettingsModal({
       <Modal
         open={open}
         onClose={onClose}
-        title="Board Settings"
+        title="Board settings"
         maxWidth="max-w-xl"
       >
         {/* Tabs */}
@@ -156,7 +156,7 @@ export function BoardSettingsModal({
             {isOwner && (
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
                 <p className="mb-3 text-sm font-medium text-[var(--color-fg-muted)]">
-                  Add Member
+                  Add member
                 </p>
                 <div className="flex gap-2">
                   <input
@@ -274,7 +274,7 @@ export function BoardSettingsModal({
                 htmlFor="settings-title"
                 className="mb-1.5 block text-sm font-medium text-[var(--color-fg-muted)]"
               >
-                Board Title
+                Board title
               </label>
               <input
                 id="settings-title"
@@ -310,7 +310,7 @@ export function BoardSettingsModal({
                   onClick={handleSaveSettings}
                   className="rounded-lg bg-[var(--color-fg)] px-4 py-2 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 transition-opacity"
                 >
-                  Save Changes
+                  Save changes
                 </button>
               </div>
             )}
@@ -334,7 +334,7 @@ export function BoardSettingsModal({
             {isOwner && (
               <div className="rounded-lg border border-red-600/30 p-4">
                 <p className="mb-3 text-sm font-medium text-red-600 dark:text-red-500">
-                  Danger Zone
+                  Danger zone
                 </p>
                 <button
                   type="button"
@@ -342,7 +342,7 @@ export function BoardSettingsModal({
                   className="flex items-center gap-2 rounded-lg border border-red-600/50 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-600 hover:text-white hover:border-red-600 dark:text-red-500 dark:border-red-500/50 dark:hover:bg-red-600 dark:hover:text-white dark:hover:border-red-600 transition-colors"
                 >
                   <Trash2 size={15} />
-                  Delete Board
+                  Delete board
                 </button>
               </div>
             )}
@@ -355,9 +355,9 @@ export function BoardSettingsModal({
         open={confirmDeleteBoard}
         onClose={() => setConfirmDeleteBoard(false)}
         onConfirm={onDeleteBoard}
-        title="Delete Board"
+        title="Delete board"
         message={`Are you sure you want to delete "${board.title}"? All columns, cards, and tags will be permanently removed. This cannot be undone.`}
-        confirmLabel="Delete Board"
+        confirmLabel="Delete board"
       />
 
       {/* Remove member confirmation */}
@@ -369,7 +369,7 @@ export function BoardSettingsModal({
             onRemoveMember(confirmRemoveUserId)
           }
         }}
-        title="Remove Member"
+        title="Remove member"
         message={`Remove ${memberToRemove?.userName ?? 'this member'} from the board? They will lose access immediately.`}
         confirmLabel="Remove"
       />
