@@ -7,6 +7,7 @@
  * DragOverlay shows the elevated card.
  */
 
+import { type KeyboardEvent } from 'react'
 import { useSortable, defaultAnimateLayoutChanges } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { CardDTO, TagDTO } from '~/types/kanban'
@@ -64,6 +65,20 @@ export function BoardCard({
 
   const dragging = isDragging || sortableIsDragging
 
+  /**
+   * Enter opens the card modal when the card is focused and not being
+   * dragged (works for writers and viewers). All other keys defer to
+   * dnd-kit's keyboard sensor (e.g. Space starts a keyboard drag).
+   */
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter' && !dragging && onClick) {
+      e.preventDefault()
+      onClick()
+      return
+    }
+    listeners?.onKeyDown?.(e)
+  }
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -94,6 +109,7 @@ export function BoardCard({
       {...attributes}
       {...listeners}
       onClick={onClick}
+      onKeyDown={handleKeyDown}
       className={`group rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 shadow-sm hover:border-[var(--color-border-strong)] hover:shadow-md transition-all ${
         dragDisabled ? '' : 'cursor-grab active:cursor-grabbing'
       } ${onClick ? 'cursor-pointer' : ''}`}

@@ -7,7 +7,7 @@
  * for instant cache updates.
  */
 
-import { rankAfter, rankBefore, rankBetween } from '~/lib/lexorank'
+import { compareRanks, rankAfter, rankBefore, rankBetween } from '~/lib/lexorank'
 
 /** An item with a stable id and a fractional rank position. */
 export interface RankedItem {
@@ -33,7 +33,7 @@ export function computeMoveRank(
   activeId: string,
   overId: string | null,
 ): string {
-  const sorted = [...items].sort((a, b) => a.position.localeCompare(b.position))
+  const sorted = [...items].sort((a, b) => compareRanks(a.position, b.position))
   const activeIndex = sorted.findIndex((i) => i.id === activeId)
 
   if (overId === null) {
@@ -92,7 +92,7 @@ export function reorderList<T extends RankedItem>(
   activeId: string,
   overId: string | null,
 ): T[] {
-  const sorted = [...items].sort((a, b) => a.position.localeCompare(b.position))
+  const sorted = [...items].sort((a, b) => compareRanks(a.position, b.position))
   const active = sorted.find((i) => i.id === activeId)
   if (!active) return sorted
 
@@ -126,9 +126,7 @@ export function computeCrossColumnRank(
   targetColumnCards: RankedItem[],
   overCardId: string | null,
 ): string {
-  const sorted = [...targetColumnCards].sort((a, b) =>
-    a.position.localeCompare(b.position),
-  )
+  const sorted = [...targetColumnCards].sort((a, b) => compareRanks(a.position, b.position))
 
   if (sorted.length === 0) {
     return rankBetween(null, null)

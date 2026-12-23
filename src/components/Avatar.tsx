@@ -9,7 +9,7 @@
  * Custom uploaded PFPs render in full color without grayscale.
  */
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { avatarUrlForUser, type WinkfoldStyle } from '~/lib/avatar'
 import { getConfig } from '~/lib/api-client'
@@ -56,6 +56,12 @@ export function Avatar({
 }: AvatarProps) {
   const style = useWinkfoldStyle()
   const [errored, setErrored] = useState(false)
+
+  // A new image/seed/user must retry rendering instead of staying stuck
+  // on the initials fallback from a previous failure.
+  useEffect(() => {
+    setErrored(false)
+  }, [image, userId, avatarSeed])
 
   const initials = name
     .split(' ')

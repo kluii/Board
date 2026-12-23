@@ -19,6 +19,7 @@ import type {
 import { Modal, ConfirmDialog } from '~/components/Modal'
 import { TagBadge } from '~/components/TagBadge'
 import { Avatar } from '~/components/Avatar'
+import { compareRanks } from '~/lib/lexorank'
 
 interface CardModalProps {
   card: CardDTO | null
@@ -123,9 +124,7 @@ export function CardModal({
     }
   }
 
-  const sortedColumns = [...columns].sort((a, b) =>
-    a.position.localeCompare(b.position),
-  )
+  const sortedColumns = [...columns].sort((a, b) => compareRanks(a.position, b.position))
 
   return (
     <>

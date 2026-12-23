@@ -26,7 +26,7 @@ function LoginPage() {
   const { data: config } = useQuery({
     queryKey: ['config'],
     queryFn: getConfig,
-    staleTime: Infinity,
+    staleTime: 10_000,
   })
 
   const showSignupLink = config

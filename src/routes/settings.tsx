@@ -109,9 +109,12 @@ function SettingsPage() {
   const [copied, setCopied] = useState(false)
   const [revokeKeyId, setRevokeKeyId] = useState<string | null>(null)
 
-  // Sync form when me loads.
+  // Sync form on first load of each user only — a background `me`
+  // refetch must not overwrite an in-progress edit.
+  const hydratedForRef = useRef<string | null>(null)
   useEffect(() => {
-    if (me) {
+    if (me && hydratedForRef.current !== me.id) {
+      hydratedForRef.current = me.id
       setDisplayName(me.name)
     }
   }, [me])
@@ -127,6 +130,7 @@ function SettingsPage() {
     mutationFn: updateMe,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['me'] })
+      queryClient.invalidateQueries({ queryKey: ['boards'] })
       toast('Settings saved', 'success')
       setProfileSaved(true)
       setTimeout(() => setProfileSaved(false), 2000)
@@ -140,6 +144,7 @@ function SettingsPage() {
     mutationFn: uploadAvatar,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['me'] })
+      queryClient.invalidateQueries({ queryKey: ['boards'] })
       toast('Avatar updated', 'success')
     },
     onError: (err) => {
@@ -151,6 +156,7 @@ function SettingsPage() {
     mutationFn: removeAvatar,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['me'] })
+      queryClient.invalidateQueries({ queryKey: ['boards'] })
       toast('Avatar removed', 'destructive')
     },
     onError: (err) => {
@@ -216,10 +222,27 @@ function SettingsPage() {
 
   const handleCopyKey = async () => {
     if (!createdKey) return
-    await navigator.clipboard.writeText(createdKey.keyValue)
-    setCopied(true)
-    toast('API key copied', 'success')
-    setTimeout(() => setCopied(false), 2000)
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(createdKey.keyValue)
+      } else {
+        // Fallback for non-HTTPS origins (e.g. http://192.168.x.x) where
+        // the async Clipboard API is unavailable.
+        const textarea = document.createElement('textarea')
+        textarea.value = createdKey.keyValue
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        document.execCommand('copy')
+        document.body.removeChild(textarea)
+      }
+      setCopied(true)
+      toast('API key copied', 'success')
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast('Copy failed — select the key and copy manually', 'error')
+    }
   }
 
   const mcpConfigSnippet = createdKey

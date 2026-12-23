@@ -52,7 +52,12 @@ function DashboardPage() {
     retry: false,
   })
 
-  const { data: boards, isLoading: boardsLoading } = useQuery({
+  const {
+    data: boards,
+    isLoading: boardsLoading,
+    isError: boardsError,
+    refetch: refetchBoards,
+  } = useQuery({
     queryKey: ['boards'],
     queryFn: listBoards,
     enabled: !!session,
@@ -95,7 +100,20 @@ function DashboardPage() {
           </button>
         </div>
 
-        {boardsLoading ? (
+        {boardsError ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--color-border-strong)] py-20 text-center">
+            <p className="text-[var(--color-fg-muted)] mb-4">
+              Failed to load boards.
+            </p>
+            <button
+              type="button"
+              onClick={() => refetchBoards()}
+              className="rounded-lg border border-[var(--color-border-strong)] px-4 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        ) : boardsLoading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
               <div

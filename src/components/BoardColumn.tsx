@@ -12,6 +12,7 @@ import { useSortable, SortableContext, verticalListSortingStrategy, defaultAnima
 import { CSS } from '@dnd-kit/utilities'
 import { MoreHorizontal, Plus, Trash2, Pencil } from 'lucide-react'
 import type { CardDTO, ColumnDTO, TagDTO } from '~/types/kanban'
+import { compareRanks } from '~/lib/lexorank'
 import { BoardCard } from '~/components/BoardCard'
 import { ConfirmDialog } from '~/components/Modal'
 
@@ -86,9 +87,7 @@ export function BoardColumn({
     transition,
   }
 
-  const sortedCards = [...cards].sort((a, b) =>
-    a.position.localeCompare(b.position),
-  )
+  const sortedCards = [...cards].sort((a, b) => compareRanks(a.position, b.position))
 
   const handleTitleSubmit = () => {
     const trimmed = titleValue.trim()

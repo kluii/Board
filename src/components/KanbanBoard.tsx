@@ -12,7 +12,7 @@
  * columns), and reordering columns horizontally.
  */
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -35,6 +35,7 @@ import {
 } from '@dnd-kit/sortable'
 import { Plus } from 'lucide-react'
 import type { CardDTO, ColumnDTO, TagDTO } from '~/types/kanban'
+import { compareRanks } from '~/lib/lexorank'
 import { BoardColumn, BoardColumnOverlay } from '~/components/BoardColumn'
 import { BoardCardOverlay } from '~/components/BoardCard'
 import { computeDragPreview } from '~/hooks/dnd-utils'
@@ -63,6 +64,8 @@ interface KanbanBoardProps {
   ) => void
   onColumnMove: (columnId: string, overColumnId: string | null) => void
   onAddColumn: (title: string) => void
+  /** Notifies the parent when a drag starts/ends (pause SSE refetches). */
+  onDraggingChange?: (dragging: boolean) => void
 }
 
 /**
@@ -103,6 +106,7 @@ export function KanbanBoard({
   onCardMove,
   onColumnMove,
   onAddColumn,
+  onDraggingChange,
 }: KanbanBoardProps) {
   const [activeCard, setActiveCard] = useState<CardDTO | null>(null)
   const [activeColumn, setActiveColumn] = useState<ColumnDTO | null>(null)
@@ -117,6 +121,16 @@ export function KanbanBoard({
     null,
   )
 
+  /**
+   * The dragged card exactly as captured at drag start — BEFORE the live
+   * drag preview remaps its columnId. `active.data.current` mutates during
+   * the drag (dnd-kit re-reads it on every render), so the original
+   * `fromColumnId` must come from here, never from `active.data.current`.
+   */
+  const dragOriginRef = useRef<{ cardId: string; columnId: string } | null>(
+    null,
+  )
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -127,7 +141,7 @@ export function KanbanBoard({
   )
 
   const sortedColumns = [...columns].sort((a, b) =>
-    a.position.localeCompare(b.position),
+    compareRanks(a.position, b.position),
   )
 
   const cardsByColumn = useCallback(
@@ -141,7 +155,7 @@ export function KanbanBoard({
         : cards
       return effectiveCards
         .filter((c) => c.columnId === columnId)
-        .sort((a, b) => a.position.localeCompare(b.position))
+        .sort((a, b) => compareRanks(a.position, b.position))
     },
     [cards, dragPreview],
   )
@@ -151,11 +165,16 @@ export function KanbanBoard({
     const data = active.data.current
     if (data?.type === 'card') {
       const card = data.card as CardDTO
+      // Capture the ORIGINAL columnId now — the live preview remaps
+      // `active.data.current.card.columnId` during the drag.
+      dragOriginRef.current = { cardId: card.id, columnId: card.columnId }
       setActiveCard(card)
       // Initialize preview with the card's current column.
       setDragPreview(new Map([[card.id, card.columnId]]))
+      onDraggingChange?.(true)
     } else if (data?.type === 'column') {
       setActiveColumn(data.column as ColumnDTO)
+      onDraggingChange?.(true)
     }
   }
 
@@ -168,6 +187,12 @@ export function KanbanBoard({
     if (activeData?.type !== 'card') return
 
     const card = activeData.card as CardDTO
+    // Use the drag-start origin for the "from" column — the live card
+    // object may already carry a preview-remapped columnId.
+    const originColumnId =
+      dragOriginRef.current?.cardId === card.id
+        ? dragOriginRef.current.columnId
+        : card.columnId
 
     // Build cardId -> columnId map for resolving card overs.
     const cardColumnMap = new Map(cards.map((c) => [c.id, c.columnId]))
@@ -178,7 +203,7 @@ export function KanbanBoard({
 
     const preview = computeDragPreview(
       card.id,
-      card.columnId,
+      originColumnId,
       over.id as string,
       overData?.type,
       overCardColumnId,
@@ -200,9 +225,14 @@ export function KanbanBoard({
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
 
+    // Capture the drag-start origin BEFORE clearing state.
+    const origin = dragOriginRef.current
+    dragOriginRef.current = null
+
     setActiveCard(null)
     setActiveColumn(null)
     setDragPreview(null)
+    onDraggingChange?.(false)
 
     if (!over) return
 
@@ -231,7 +261,11 @@ export function KanbanBoard({
     // Card movement.
     if (activeData.type === 'card') {
       const card = activeData.card as CardDTO
-      const fromColumnId = card.columnId
+      // ORIGINAL column from drag start — never the preview-remapped
+      // columnId on active.data.current. Fixes empty-column drops and
+      // cross-column drops onto another card.
+      const fromColumnId =
+        origin?.cardId === card.id ? origin.columnId : card.columnId
 
       // Determine target column.
       let toColumnId: string
@@ -264,6 +298,18 @@ export function KanbanBoard({
     }
   }
 
+  /**
+   * Drag cancelled (Escape key, pointercancel on mobile): clear all drag
+   * state so no ghost card or stuck preview is left behind.
+   */
+  const handleDragCancel = () => {
+    dragOriginRef.current = null
+    setActiveCard(null)
+    setActiveColumn(null)
+    setDragPreview(null)
+    onDraggingChange?.(false)
+  }
+
   const handleAddColumn = () => {
     const trimmed = newColumnTitle.trim()
     if (trimmed) {
@@ -285,6 +331,7 @@ export function KanbanBoard({
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
     >
       <div className="flex gap-4 overflow-x-auto pb-4 items-start">
         <SortableContext

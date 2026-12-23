@@ -30,7 +30,7 @@ function SignupPage() {
   const { data: config } = useQuery({
     queryKey: ['config'],
     queryFn: getConfig,
-    staleTime: Infinity,
+    staleTime: 10_000,
   })
 
   const passwordResult = validatePassword(password)

@@ -5,6 +5,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { Moon, Sun, ChevronDown, Settings, Key, LogOut } from 'lucide-react'
 import { useTheme } from '~/hooks/use-theme'
 import { Avatar } from '~/components/Avatar'
@@ -25,6 +26,7 @@ interface NavbarProps {
 export function Navbar({ user, breadcrumb }: NavbarProps) {
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
@@ -44,6 +46,8 @@ export function Navbar({ user, breadcrumb }: NavbarProps) {
 
   const handleSignOut = async () => {
     await authClient.signOut()
+    // Drop all cached queries so the next user never sees stale data.
+    queryClient.clear()
     navigate({ to: '/login' })
   }
 
