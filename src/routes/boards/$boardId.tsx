@@ -21,6 +21,7 @@ import { TagBadge } from '~/components/TagBadge'
 import { KanbanBoard } from '~/components/KanbanBoard'
 import { CardModal } from '~/components/CardModal'
 import { BoardSettingsModal } from '~/components/BoardSettingsModal'
+import { useToast } from '~/components/Toast'
 import { useBoardEvents } from '~/hooks/use-board-events'
 import {
   computeMoveRank,
@@ -57,6 +58,7 @@ function BoardPage() {
   const { boardId } = Route.useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { toast } = useToast()
 
   const [selectedCard, setSelectedCard] = useState<CardDTO | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -131,6 +133,10 @@ function BoardPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
       queryClient.invalidateQueries({ queryKey: ['boards'] })
+      toast('Board updated', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to update board', 'error')
     },
   })
 
@@ -138,7 +144,11 @@ function BoardPage() {
     mutationFn: () => deleteBoard(boardId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['boards'] })
+      toast('Board deleted', 'destructive')
       navigate({ to: '/' })
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to delete board', 'error')
     },
   })
 
@@ -147,6 +157,10 @@ function BoardPage() {
       addBoardMember(boardId, { email, role: role as never }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Member added', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to add member', 'error')
     },
   })
 
@@ -155,6 +169,10 @@ function BoardPage() {
       updateBoardMember(boardId, userId, { role: role as never }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Member updated', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to update member', 'error')
     },
   })
 
@@ -162,6 +180,10 @@ function BoardPage() {
     mutationFn: (userId: string) => removeBoardMember(boardId, userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Member removed', 'destructive')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to remove member', 'error')
     },
   })
 
@@ -173,6 +195,10 @@ function BoardPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Column added', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to add column', 'error')
     },
   })
 
@@ -181,6 +207,10 @@ function BoardPage() {
       updateColumn(boardId, columnId, patch),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Column renamed', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to update column', 'error')
     },
   })
 
@@ -188,6 +218,10 @@ function BoardPage() {
     mutationFn: (columnId: string) => deleteColumn(boardId, columnId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Column deleted', 'destructive')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to delete column', 'error')
     },
   })
 
@@ -202,6 +236,10 @@ function BoardPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Card created', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to create card', 'error')
     },
   })
 
@@ -254,12 +292,14 @@ function BoardPage() {
       if (context?.previous) {
         queryClient.setQueryData(boardQueryKey, context.previous)
       }
+      toast('Failed to update card', 'error')
     },
     onSuccess: (updatedCard) => {
       // Sync selectedCard with the authoritative server response.
       setSelectedCard((prev) =>
         prev && prev.id === updatedCard.id ? updatedCard : prev,
       )
+      toast('Card updated', 'success')
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
@@ -271,6 +311,10 @@ function BoardPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
       setSelectedCard(null)
+      toast('Card deleted', 'destructive')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to delete card', 'error')
     },
   })
 
@@ -279,6 +323,10 @@ function BoardPage() {
       createTag(boardId, { name, pattern }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Tag created', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to create tag', 'error')
     },
   })
 

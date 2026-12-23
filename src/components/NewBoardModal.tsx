@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Modal } from '~/components/Modal'
+import { useToast } from '~/components/Toast'
 import { createBoard } from '~/lib/api-client'
 
 interface NewBoardModalProps {
@@ -20,6 +21,7 @@ interface NewBoardModalProps {
 export function NewBoardModal({ open, onClose }: NewBoardModalProps) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { toast } = useToast()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -28,6 +30,7 @@ export function NewBoardModal({ open, onClose }: NewBoardModalProps) {
     mutationFn: createBoard,
     onSuccess: (board) => {
       queryClient.invalidateQueries({ queryKey: ['boards'] })
+      toast('Board created', 'success')
       setTitle('')
       setDescription('')
       setError(null)
@@ -35,7 +38,9 @@ export function NewBoardModal({ open, onClose }: NewBoardModalProps) {
       navigate({ to: '/boards/$boardId', params: { boardId: board.id } })
     },
     onError: (err) => {
-      setError(err instanceof Error ? err.message : 'Failed to create board')
+      const msg = err instanceof Error ? err.message : 'Failed to create board'
+      setError(msg)
+      toast(msg, 'error')
     },
   })
 

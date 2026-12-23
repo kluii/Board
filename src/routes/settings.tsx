@@ -19,6 +19,7 @@ import { Copy, Check, Plus, Trash2, Key } from 'lucide-react'
 import { Navbar } from '~/components/Navbar'
 import { Avatar, useWinkfoldStyle } from '~/components/Avatar'
 import { ConfirmDialog } from '~/components/Modal'
+import { useToast } from '~/components/Toast'
 import { authClient } from '~/lib/auth-client'
 import { buildAvatarUrl } from '~/lib/avatar'
 import {
@@ -37,6 +38,7 @@ function SettingsPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const winkfoldStyle = useWinkfoldStyle()
+  const { toast } = useToast()
 
   const { data: session, isPending: sessionPending } =
     authClient.useSession()
@@ -87,8 +89,12 @@ function SettingsPage() {
     mutationFn: updateMe,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['me'] })
+      toast('Settings saved', 'success')
       setProfileSaved(true)
       setTimeout(() => setProfileSaved(false), 2000)
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to save profile', 'error')
     },
   })
 
@@ -96,8 +102,12 @@ function SettingsPage() {
     mutationFn: createApiKey,
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] })
+      toast('API key created', 'success')
       setCreatedKey({ name: newKeyName, keyValue: data.keyValue })
       setNewKeyName('')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to create API key', 'error')
     },
   })
 
@@ -105,6 +115,10 @@ function SettingsPage() {
     mutationFn: revokeApiKey,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] })
+      toast('API key revoked', 'destructive')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to revoke API key', 'error')
     },
   })
 
@@ -130,6 +144,7 @@ function SettingsPage() {
     if (!createdKey) return
     await navigator.clipboard.writeText(createdKey.keyValue)
     setCopied(true)
+    toast('API key copied', 'success')
     setTimeout(() => setCopied(false), 2000)
   }
 
