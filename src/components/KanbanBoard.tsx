@@ -107,6 +107,14 @@ export function KanbanBoard({
   const [activeColumn, setActiveColumn] = useState<ColumnDTO | null>(null)
   const [addColumnOpen, setAddColumnOpen] = useState(false)
   const [newColumnTitle, setNewColumnTitle] = useState('')
+  /**
+   * Live drag preview: during an active card drag, maps cardId ->
+   * target columnId so the card visually glides into the hovered
+   * column in real time. Cleared on drag end.
+   */
+  const [dragPreview, setDragPreview] = useState<Map<string, string> | null>(
+    null,
+  )
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -122,27 +130,74 @@ export function KanbanBoard({
   )
 
   const cardsByColumn = useCallback(
-    (columnId: string) =>
-      cards
+    (columnId: string) => {
+      // Apply live drag preview: remap card columnIds during active drag.
+      const effectiveCards = dragPreview
+        ? cards.map((c) => {
+            const previewCol = dragPreview.get(c.id)
+            return previewCol ? { ...c, columnId: previewCol } : c
+          })
+        : cards
+      return effectiveCards
         .filter((c) => c.columnId === columnId)
-        .sort((a, b) => a.position.localeCompare(b.position)),
-    [cards],
+        .sort((a, b) => a.position.localeCompare(b.position))
+    },
+    [cards, dragPreview],
   )
 
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event
     const data = active.data.current
     if (data?.type === 'card') {
-      setActiveCard(data.card as CardDTO)
+      const card = data.card as CardDTO
+      setActiveCard(card)
+      // Initialize preview with the card's current column.
+      setDragPreview(new Map([[card.id, card.columnId]]))
     } else if (data?.type === 'column') {
       setActiveColumn(data.column as ColumnDTO)
     }
   }
 
-  const handleDragOver = (_event: DragOverEvent) => {
-    // Visual feedback during drag-over is handled by dnd-kit's transform.
-    // Optimistic cache updates happen on dragEnd for simplicity and
-    // predictability — the DragOverlay provides the visual feedback.
+  const handleDragOver = (event: DragOverEvent) => {
+    const { active, over } = event
+    if (!over) return
+
+    const activeData = active.data.current
+    const overData = over.data.current
+    if (activeData?.type !== 'card') return
+
+    const card = activeData.card as CardDTO
+
+    // Resolve target column from what we're hovering over.
+    let targetColumnId: string | null = null
+    if (overData?.type === 'card') {
+      targetColumnId = (overData.card as CardDTO).columnId
+    } else if (overData?.type === 'column') {
+      targetColumnId = over.id as string
+    } else {
+      const overCard = cards.find((c) => c.id === over.id)
+      if (overCard) targetColumnId = overCard.columnId
+      else if (columns.some((c) => c.id === over.id)) {
+        targetColumnId = over.id as string
+      }
+    }
+
+    if (targetColumnId && targetColumnId !== card.columnId) {
+      // Live cross-column preview: glide card into hovered column.
+      setDragPreview((prev) => {
+        const next = new Map(prev ?? [])
+        next.set(card.id, targetColumnId)
+        return next
+      })
+    } else if (targetColumnId === card.columnId) {
+      // Back over original column — reset preview for this card.
+      setDragPreview((prev) => {
+        if (!prev) return prev
+        const next = new Map(prev)
+        next.set(card.id, card.columnId)
+        return next
+      })
+    }
   }
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -150,6 +205,7 @@ export function KanbanBoard({
 
     setActiveCard(null)
     setActiveColumn(null)
+    setDragPreview(null)
 
     if (!over) return
 
@@ -311,8 +367,10 @@ export function KanbanBoard({
         )}
       </div>
 
-      {/* Drag overlay — elevated dragged item */}
-      <DragOverlay dropAnimation={{ duration: 200, easing: 'ease-out' }}>
+      {/* Drag overlay — elevated dragged item. dropAnimation=null because
+          the optimistic cache update already committed the new position
+          synchronously; animating the overlay back would cause snap-back. */}
+      <DragOverlay dropAnimation={null}>
         {activeCard ? (
           <BoardCardOverlay
             card={activeCard}

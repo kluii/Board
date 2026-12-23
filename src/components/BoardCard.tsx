@@ -7,7 +7,7 @@
  * DragOverlay shows the elevated card.
  */
 
-import { useSortable } from '@dnd-kit/sortable'
+import { useSortable, defaultAnimateLayoutChanges } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { CardDTO, TagDTO } from '~/types/kanban'
 import { TagBadge } from '~/components/TagBadge'
@@ -54,6 +54,12 @@ export function BoardCard({
     id: card.id,
     data: { type: 'card', card },
     disabled: dragDisabled,
+    // Disable layout animation when sorting or after drag — the optimistic
+    // cache update already placed the card; animating would cause snap-back.
+    animateLayoutChanges: (args) =>
+      args.isSorting || args.wasDragging
+        ? false
+        : defaultAnimateLayoutChanges(args),
   })
 
   const dragging = isDragging || sortableIsDragging

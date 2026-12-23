@@ -270,9 +270,10 @@ function BoardPage() {
       patch: Parameters<typeof updateCard>[2]
     }) => updateCard(boardId, cardId, patch),
     onMutate: async ({ cardId, patch }) => {
-      await queryClient.cancelQueries({ queryKey: boardQueryKey })
       const previous = queryClient.getQueryData<BoardDetailDTO>(boardQueryKey)
 
+      // Synchronous optimistic cache update — runs before any await so
+      // React never renders a frame with stale order after drag end.
       if (previous) {
         queryClient.setQueryData<BoardDetailDTO>(boardQueryKey, {
           ...previous,
@@ -281,6 +282,10 @@ function BoardPage() {
           ),
         })
       }
+
+      // Cancel in-flight queries after the optimistic update is committed
+      // so a late response cannot clobber it.
+      await queryClient.cancelQueries({ queryKey: boardQueryKey })
 
       // Optimistic selectedCard update.
       setSelectedCard((prev) =>

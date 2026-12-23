@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react'
-import { useSortable, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { useSortable, SortableContext, verticalListSortingStrategy, defaultAnimateLayoutChanges } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { MoreHorizontal, Plus, Trash2, Pencil } from 'lucide-react'
 import type { CardDTO, ColumnDTO, TagDTO } from '~/types/kanban'
@@ -75,6 +75,10 @@ export function BoardColumn({
     id: column.id,
     data: { type: 'column', column },
     disabled: !canWrite,
+    animateLayoutChanges: (args) =>
+      args.isSorting || args.wasDragging
+        ? false
+        : defaultAnimateLayoutChanges(args),
   })
 
   const style = {
