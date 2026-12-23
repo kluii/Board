@@ -14,6 +14,7 @@ import { Route as ApiBoardsRouteImport } from './routes/api/boards'
 import { Route as ApiConfigRouteImport } from './routes/api/config'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiKeysRouteImport } from './routes/api/keys'
+import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiMeRouteImport } from './routes/api/me'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBoardsBoardIdRouteImport } from './routes/api/boards.$boardId'
@@ -51,6 +52,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiKeysRoute = ApiKeysRouteImport.update({
   id: '/api/keys',
   path: '/api/keys',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMeRoute = ApiMeRouteImport.update({
@@ -129,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/api/config': typeof ApiConfigRoute
   '/api/health': typeof ApiHealthRoute
   '/api/keys': typeof ApiKeysRouteWithChildren
+  '/api/mcp': typeof ApiMcpRoute
   '/api/me': typeof ApiMeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/api/config': typeof ApiConfigRoute
   '/api/health': typeof ApiHealthRoute
   '/api/keys': typeof ApiKeysRouteWithChildren
+  '/api/mcp': typeof ApiMcpRoute
   '/api/me': typeof ApiMeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/api/config': typeof ApiConfigRoute
   '/api/health': typeof ApiHealthRoute
   '/api/keys': typeof ApiKeysRouteWithChildren
+  '/api/mcp': typeof ApiMcpRoute
   '/api/me': typeof ApiMeRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
@@ -192,6 +201,7 @@ export interface FileRouteTypes {
     | '/api/config'
     | '/api/health'
     | '/api/keys'
+    | '/api/mcp'
     | '/api/me'
     | '/api/auth/$'
     | '/api/boards/$boardId'
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/api/config'
     | '/api/health'
     | '/api/keys'
+    | '/api/mcp'
     | '/api/me'
     | '/api/auth/$'
     | '/api/boards/$boardId'
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/api/config'
     | '/api/health'
     | '/api/keys'
+    | '/api/mcp'
     | '/api/me'
     | '/api/auth/$'
     | '/api/boards/$boardId'
@@ -253,6 +265,7 @@ export interface RootRouteChildren {
   ApiConfigRoute: typeof ApiConfigRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiKeysRoute: typeof ApiKeysRouteWithChildren
+  ApiMcpRoute: typeof ApiMcpRoute
   ApiMeRoute: typeof ApiMeRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -292,6 +305,13 @@ declare module '@tanstack/react-router' {
       path: '/api/keys'
       fullPath: '/api/keys'
       preLoaderRoute: typeof ApiKeysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/me': {
@@ -488,6 +508,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiConfigRoute: ApiConfigRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiKeysRoute: ApiKeysRouteWithChildren,
+  ApiMcpRoute: ApiMcpRoute,
   ApiMeRoute: ApiMeRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
