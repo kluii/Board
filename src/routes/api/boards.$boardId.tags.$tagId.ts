@@ -1,12 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { deleteTag, updateTag } from '~/services/tag.service'
+import { TAG_COLORS } from '~/types/kanban'
 import { errorResponse, parseBody, requireUser } from './-helpers'
 
 /**
  * `/api/boards/$boardId/tags/$tagId` — update or delete a tag.
  *
- * PATCH  -> body `{ name?: string, pattern?: 'solid' | 'dashed' | 'dotted' | 'outline' }`
+ * PATCH  -> body `{ name?: string, pattern?: 'solid'|'dashed'|'dotted'|'outline', color?: TagColor | null }`
  *        -> `{ tag }`
  * DELETE -> `{ ok: true }`
  */
@@ -14,6 +15,7 @@ import { errorResponse, parseBody, requireUser } from './-helpers'
 const patchTagSchema = z.object({
   name: z.string().min(1).optional(),
   pattern: z.enum(['solid', 'dashed', 'dotted', 'outline']).optional(),
+  color: z.enum(TAG_COLORS).nullable().optional(),
 })
 
 export const Route = createFileRoute('/api/boards/$boardId/tags/$tagId')({

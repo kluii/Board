@@ -2,7 +2,8 @@ import { eq, and } from 'drizzle-orm'
 import { db } from '~/db'
 import { tags } from '~/db/schema'
 import { publishBoardEvent } from '~/lib/events'
-import type { ResolvedUser, TagDTO, TagPattern } from '~/types/kanban'
+import type { ResolvedUser, TagDTO, TagPattern, TagColor } from '~/types/kanban'
+import { TAG_COLORS } from '~/types/kanban'
 import { assertBoardExists, assertCanWrite } from './helpers'
 import { badRequest, conflict, notFound } from './errors'
 
@@ -21,6 +22,7 @@ function toTagDTO(row: typeof tags.$inferSelect): TagDTO {
     boardId: row.boardId,
     name: row.name,
     pattern: row.pattern,
+    color: (row.color as TagColor | null) ?? null,
     createdAt: row.createdAt.toISOString(),
   }
 }
@@ -30,14 +32,14 @@ function toTagDTO(row: typeof tags.$inferSelect): TagDTO {
  *
  * @param boardId - The board to add the tag to.
  * @param user - The authenticated caller (must have write access).
- * @param input - Tag name and optional pattern.
+ * @param input - Tag name, optional pattern, and optional color.
  * @returns The created tag DTO.
  * @throws 409 when a tag with the same name already exists on the board.
  */
 export async function createTag(
   boardId: string,
   user: ResolvedUser,
-  input: { name: string; pattern?: TagPattern },
+  input: { name: string; pattern?: TagPattern; color?: TagColor | null },
 ): Promise<TagDTO> {
   await assertBoardExists(boardId)
   await assertCanWrite(boardId, user)
@@ -48,6 +50,11 @@ export async function createTag(
   const pattern = input.pattern ?? 'solid'
   if (!VALID_PATTERNS.includes(pattern)) {
     throw badRequest('Invalid tag pattern')
+  }
+
+  const color = input.color ?? null
+  if (color !== null && !TAG_COLORS.includes(color)) {
+    throw badRequest('Invalid tag color')
   }
 
   // Check for duplicate name on this board.
@@ -65,6 +72,7 @@ export async function createTag(
       boardId,
       name,
       pattern,
+      color,
       createdAt: new Date(),
     })
     .returning()
@@ -80,7 +88,7 @@ export async function createTag(
 }
 
 /**
- * Update a tag's name and/or pattern.
+ * Update a tag's name, pattern, and/or color.
  *
  * @param boardId - The board containing the tag.
  * @param tagId - The tag to update.
@@ -93,7 +101,7 @@ export async function updateTag(
   boardId: string,
   tagId: string,
   user: ResolvedUser,
-  input: { name?: string; pattern?: TagPattern },
+  input: { name?: string; pattern?: TagPattern; color?: TagColor | null },
 ): Promise<TagDTO> {
   await assertBoardExists(boardId)
   await assertCanWrite(boardId, user)
@@ -127,6 +135,13 @@ export async function updateTag(
       throw badRequest('Invalid tag pattern')
     }
     updates.pattern = input.pattern
+  }
+
+  if (input.color !== undefined) {
+    if (input.color !== null && !TAG_COLORS.includes(input.color)) {
+      throw badRequest('Invalid tag color')
+    }
+    updates.color = input.color
   }
 
   // Empty PATCH {} — nothing to update. Return the existing tag as-is

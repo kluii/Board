@@ -19,6 +19,7 @@ import type {
   PublicConfigDTO,
   TagDTO,
   TagPattern,
+  TagColor,
   UserDTO,
 } from '~/types/kanban'
 
@@ -455,7 +456,7 @@ export async function deleteCard(boardId: string, cardId: string): Promise<void>
 /** POST /api/boards/:boardId/tags — create a board tag. */
 export async function createTag(
   boardId: string,
-  input: { name: string; pattern: TagPattern },
+  input: { name: string; pattern: TagPattern; color?: TagColor | null },
 ): Promise<TagDTO> {
   const { tag } = await request<{ tag: TagDTO }>(
     `/api/boards/${encodeURIComponent(boardId)}/tags`,
@@ -468,7 +469,7 @@ export async function createTag(
 export async function updateTag(
   boardId: string,
   tagId: string,
-  patch: { name?: string; pattern?: TagPattern },
+  patch: { name?: string; pattern?: TagPattern; color?: TagColor | null },
 ): Promise<TagDTO> {
   const { tag } = await request<{ tag: TagDTO }>(
     `/api/boards/${encodeURIComponent(boardId)}/tags/${encodeURIComponent(tagId)}`,
