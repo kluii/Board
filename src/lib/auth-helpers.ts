@@ -30,36 +30,47 @@ export async function resolveRequestUser(
   if (authHeader?.startsWith('Bearer ')) {
     const key = authHeader.slice('Bearer '.length).trim()
     if (key) {
-      const result = await auth.api.verifyApiKey({
-        body: { key },
-      })
-      if (result.valid && result.key?.referenceId) {
-        const rows = await db
-          .select({
-            id: userTable.id,
-            name: userTable.name,
-            email: userTable.email,
-            role: userTable.role,
-            avatarSeed: userTable.avatarSeed,
-          })
-          .from(userTable)
-          .where(eq(userTable.id, result.key.referenceId))
-          .limit(1)
-        const user = rows[0]
-        if (user) {
-          return {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            avatarSeed: user.avatarSeed,
-          }
-        }
+      // A Bearer header was explicitly presented. If it is invalid or
+      // verification fails, reject immediately — do NOT fall back to the
+      // browser session cookie. Falling back would let an attacker who
+      // injects an invalid Bearer header still ride a victim's session.
+      let result
+      try {
+        result = await auth.api.verifyApiKey({
+          body: { key },
+        })
+      } catch {
+        return null
+      }
+      if (!result.valid || !result.key?.referenceId) {
+        return null
+      }
+      const rows = await db
+        .select({
+          id: userTable.id,
+          name: userTable.name,
+          email: userTable.email,
+          role: userTable.role,
+          avatarSeed: userTable.avatarSeed,
+        })
+        .from(userTable)
+        .where(eq(userTable.id, result.key.referenceId))
+        .limit(1)
+      const user = rows[0]
+      if (!user) return null
+      return {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        avatarSeed: user.avatarSeed,
       }
     }
+    // Bearer scheme present but empty key — reject, do not fall through.
+    return null
   }
 
-  // 2. Session cookie
+  // 2. Session cookie (only when no Authorization header was presented)
   const session = await auth.api.getSession({
     headers: request.headers,
   })

@@ -36,7 +36,9 @@ export const Route = createFileRoute('/api/config')({
         }
 
         const body: PublicConfigDTO = {
-          allowSignup: allowSignup && !hasUsers ? true : allowSignup,
+          // First user must always be able to sign up (becomes admin),
+          // even when ALLOW_SIGNUP=false. After that, the env var decides.
+          allowSignup: !hasUsers ? true : allowSignup,
           winkfoldStyle,
           hasUsers,
         }

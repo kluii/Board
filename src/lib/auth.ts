@@ -1,8 +1,10 @@
 import { betterAuth, APIError } from 'better-auth'
+import { createAuthMiddleware } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { apiKey } from '@better-auth/api-key'
-import { eq, sql as drizzleSql } from 'drizzle-orm'
+import { sql as drizzleSql } from 'drizzle-orm'
+import postgres from 'postgres'
 import { db } from '~/db'
 import * as schema from '~/db/schema'
 import { assertPassword } from '~/lib/password'
@@ -18,10 +20,43 @@ const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP ?? 'true'
 const BETTER_AUTH_URL =
   process.env.BETTER_AUTH_URL ?? 'http://localhost:3000'
 
-/** Secret used to sign session tokens. Change in production. */
-const BETTER_AUTH_SECRET =
-  process.env.BETTER_AUTH_SECRET ??
-  'dev-only-secret-change-me-in-production'
+/** Database URL — used for the dedicated advisory-lock connection. */
+const DATABASE_URL =
+  process.env.DATABASE_URL ??
+  'postgres://postgres:postgres@localhost:5432/klui_board'
+
+/**
+ * Secret used to sign session tokens.
+ *
+ * In production this MUST be a strong random value (32+ chars). The server
+ * refuses to start with a missing, short, or placeholder secret when
+ * `NODE_ENV === 'production'` — fail closed rather than sign tokens with a
+ * known key. A safe dev fallback is used outside production.
+ */
+const DEV_SECRET = 'dev-only-secret-change-me-in-production'
+const BETTER_AUTH_SECRET = process.env.BETTER_AUTH_SECRET ?? DEV_SECRET
+
+if (process.env.NODE_ENV === 'production') {
+  const secret = process.env.BETTER_AUTH_SECRET
+  const PLACEHOLDER_PATTERNS = [
+    'change-me',
+    'changeme',
+    'dev-only',
+    'placeholder',
+    'your-secret',
+    'supersecret',
+  ]
+  const isPlaceholder =
+    !secret ||
+    PLACEHOLDER_PATTERNS.some((p) => secret.toLowerCase().includes(p))
+  if (!secret || secret.length < 32 || isPlaceholder) {
+    throw new Error(
+      'FATAL: BETTER_AUTH_SECRET must be set to a strong random value ' +
+        '(at least 32 characters, not a placeholder) when NODE_ENV=production. ' +
+        'Generate one with: openssl rand -base64 32',
+    )
+  }
+}
 
 /**
  * Count the number of rows in the `user` table.
@@ -31,9 +66,93 @@ async function countUsers(): Promise<number> {
   const result = await db.execute<{ count: number }>(
     drizzleSql`SELECT count(*)::int AS count FROM "user"`,
   )
-  const row = Array.isArray(result) ? result[0] : (result as unknown as { rows: { count: number }[] }).rows?.[0]
+  const row = Array.isArray(result)
+    ? result[0]
+    : (result as unknown as { rows: { count: number }[] }).rows?.[0]
   return Number(row?.count ?? 0)
 }
+
+// ---------------------------------------------------------------------------
+// Signup serialization via PostgreSQL advisory lock
+// ---------------------------------------------------------------------------
+
+/**
+ * Arbitrary advisory lock ID for serializing user creation.
+ * Prevents concurrent signups on an empty DB from both seeing count=0 and
+ * both being promoted to admin, or both bypassing ALLOW_SIGNUP=false.
+ */
+const SIGNUP_ADVISORY_LOCK_ID = 0x4b6c7549 // "KluI"
+
+/**
+ * Dedicated single-connection postgres client for the signup advisory lock.
+ * Session-level advisory locks (`pg_advisory_lock`) are held per-connection,
+ * so the lock and unlock MUST go through the same connection. A dedicated
+ * `max: 1` client guarantees this.
+ */
+let signupLockClient: postgres.Sql | null = null
+function getSignupLockClient(): postgres.Sql {
+  if (!signupLockClient) {
+    signupLockClient = postgres(DATABASE_URL, { max: 1 })
+  }
+  return signupLockClient
+}
+
+/** Acquire the signup advisory lock on the dedicated connection. */
+async function acquireSignupLock(): Promise<void> {
+  const client = getSignupLockClient()
+  // Defensive: release any stale lock leaked by a prior failed attempt
+  // (e.g. the INSERT failed after `before` returned). With max:1 there is
+  // only ever one connection, so any leaked lock sits on this same connection.
+  await client`SELECT pg_advisory_unlock(${SIGNUP_ADVISORY_LOCK_ID})`.catch(
+    () => {},
+  )
+  await client`SELECT pg_advisory_lock(${SIGNUP_ADVISORY_LOCK_ID})`
+}
+
+/** Release the signup advisory lock. Safe to call when not held. */
+async function releaseSignupLock(): Promise<void> {
+  const client = getSignupLockClient()
+  await client`SELECT pg_advisory_unlock(${SIGNUP_ADVISORY_LOCK_ID})`.catch(
+    () => {},
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Password policy middleware
+// ---------------------------------------------------------------------------
+
+/**
+ * Endpoints that accept a new password, mapped to the body field name.
+ * Better Auth does NOT pass `password` through `databaseHooks.user.create.before`,
+ * so the policy is enforced here at the HTTP layer instead.
+ */
+const PASSWORD_ENDPOINTS: Record<string, string> = {
+  '/sign-up/email': 'password',
+  '/change-password': 'newPassword',
+  '/reset-password': 'newPassword',
+}
+
+/**
+ * Better Auth `hooks.before` middleware enforcing the server-side password
+ * policy on every endpoint that sets a password. Returns HTTP 400 with the
+ * failed rules when the password is weak.
+ */
+const passwordPolicyMiddleware = createAuthMiddleware(async (ctx) => {
+  const field = ctx.path ? PASSWORD_ENDPOINTS[ctx.path] : undefined
+  if (!field) return
+
+  const body = ctx.body as Record<string, unknown> | undefined
+  const password = body?.[field]
+  if (typeof password !== 'string' || password.length === 0) return
+
+  try {
+    assertPassword(password)
+  } catch (err) {
+    throw new APIError('BAD_REQUEST', {
+      message: err instanceof Error ? err.message : 'Weak password',
+    })
+  }
+})
 
 /**
  * Better Auth server instance.
@@ -43,9 +162,10 @@ async function countUsers(): Promise<number> {
  * - Drizzle adapter backed by PostgreSQL
  * - API key plugin for programmatic access
  * - TanStack Start cookie integration (must be the last plugin)
- * - First-user-admin promotion via `databaseHooks.user.create.before`
+ * - First-user-admin promotion via `databaseHooks.user.create.before`,
+ *   serialized with a PostgreSQL advisory lock
  * - `ALLOW_SIGNUP` enforcement in the same hook
- * - Server-side password policy enforcement
+ * - Server-side password policy via `hooks.before` middleware
  */
 export const auth = betterAuth({
   appName: 'Klui Board',
@@ -87,54 +207,53 @@ export const auth = betterAuth({
     },
   },
 
+  hooks: {
+    before: passwordPolicyMiddleware,
+  },
+
   databaseHooks: {
     user: {
       create: {
         /**
          * Before a user row is inserted:
-         * 1. Enforce the server-side password policy.
+         * 1. Acquire the signup advisory lock (serializes concurrent signups).
          * 2. Reject signups when `ALLOW_SIGNUP=false` and users already exist.
          * 3. Promote the very first user to `admin`; everyone else is `user`.
+         *
+         * The lock is released in the `after` hook on success, or in the
+         * catch block below when this hook throws.
          */
         before: async (user) => {
-          // 1. Password policy — `password` is on the user payload during
-          //    email/password signup; it lives on the account row otherwise.
-          const password = (user as Record<string, unknown>).password
-          if (typeof password === 'string' && password.length > 0) {
-            try {
-              assertPassword(password)
-            } catch (err) {
-              throw new APIError('BAD_REQUEST', {
-                message: err instanceof Error ? err.message : 'Weak password',
+          await acquireSignupLock()
+          try {
+            const existing = await countUsers()
+
+            if (ALLOW_SIGNUP === 'false' && existing > 0) {
+              throw new APIError('FORBIDDEN', {
+                message:
+                  'Signups are disabled on this instance. Contact an administrator.',
               })
             }
-          }
 
-          // 2 & 3. Count existing users to decide role and signup eligibility.
-          const existing = await countUsers()
-
-          if (ALLOW_SIGNUP === 'false' && existing > 0) {
-            throw new APIError('FORBIDDEN', {
-              message:
-                'Signups are disabled on this instance. Contact an administrator.',
-            })
-          }
-
-          if (existing === 0) {
             return {
               data: {
                 ...user,
-                role: 'admin',
+                role: existing === 0 ? 'admin' : 'user',
               },
             }
+          } catch (err) {
+            // The after hook will not run on failure — release the lock here.
+            await releaseSignupLock()
+            throw err
           }
-
-          return {
-            data: {
-              ...user,
-              role: 'user',
-            },
-          }
+          // On success the lock is held until the `after` hook releases it,
+          // covering the INSERT that happens between before and after.
+        },
+        /**
+         * After the user row is inserted: release the signup advisory lock.
+         */
+        after: async () => {
+          await releaseSignupLock()
         },
       },
     },
