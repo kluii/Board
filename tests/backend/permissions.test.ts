@@ -57,6 +57,7 @@ const ownerUser: ResolvedUser = {
   email: 'owner@test.com',
   role: 'user',
   avatarSeed: null,
+  image: null,
 }
 
 const adminUser: ResolvedUser = {
@@ -65,6 +66,7 @@ const adminUser: ResolvedUser = {
   email: 'admin@test.com',
   role: 'admin',
   avatarSeed: null,
+  image: null,
 }
 
 const memberUser: ResolvedUser = {
@@ -73,6 +75,7 @@ const memberUser: ResolvedUser = {
   email: 'member@test.com',
   role: 'user',
   avatarSeed: null,
+  image: null,
 }
 
 const viewerUser: ResolvedUser = {
@@ -81,6 +84,7 @@ const viewerUser: ResolvedUser = {
   email: 'viewer@test.com',
   role: 'user',
   avatarSeed: null,
+  image: null,
 }
 
 const strangerUser: ResolvedUser = {
@@ -89,6 +93,7 @@ const strangerUser: ResolvedUser = {
   email: 'stranger@test.com',
   role: 'user',
   avatarSeed: null,
+  image: null,
 }
 
 /** Helper to mock a membership lookup result. */

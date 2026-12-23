@@ -7,12 +7,11 @@ import { errorResponse, parseBody, requireUser } from './-helpers'
  * `/api/me` — current user profile.
  *
  * GET  -> `{ user: UserDTO }`
- * PATCH -> body `{ name?: string, avatarSeed?: string }` -> `{ user: UserDTO }`
+ * PATCH -> body `{ name?: string }` -> `{ user: UserDTO }`
  */
 
 const patchMeSchema = z.object({
   name: z.string().min(1).optional(),
-  avatarSeed: z.string().nullable().optional(),
 })
 
 export const Route = createFileRoute('/api/me')({

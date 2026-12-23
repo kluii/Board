@@ -5,9 +5,11 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { Moon, Sun, ChevronDown, Settings, Key, LogOut } from 'lucide-react'
 import { useTheme } from '~/hooks/use-theme'
 import { Avatar } from '~/components/Avatar'
+import { KluiLogo } from '~/components/KluiLogo'
 import { authClient } from '~/lib/auth-client'
 import type { UserDTO } from '~/types/kanban'
 
@@ -24,6 +26,7 @@ interface NavbarProps {
 export function Navbar({ user, breadcrumb }: NavbarProps) {
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
@@ -43,6 +46,8 @@ export function Navbar({ user, breadcrumb }: NavbarProps) {
 
   const handleSignOut = async () => {
     await authClient.signOut()
+    // Drop all cached queries so the next user never sees stale data.
+    queryClient.clear()
     navigate({ to: '/login' })
   }
 
@@ -55,10 +60,7 @@ export function Navbar({ user, breadcrumb }: NavbarProps) {
             to="/"
             className="flex items-center gap-2 font-semibold text-[var(--color-fg)] hover:opacity-80 transition-opacity shrink-0"
           >
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--color-fg)] text-[var(--color-bg)] text-sm font-bold">
-              K
-            </div>
-            <span className="hidden sm:inline">Klui Board</span>
+            <KluiLogo height={22} showBoardSuffix />
           </Link>
 
           {breadcrumb && breadcrumb.length > 0 && (
@@ -114,6 +116,7 @@ export function Navbar({ user, breadcrumb }: NavbarProps) {
                   name={user.name}
                   email={user.email}
                   avatarSeed={user.avatarSeed}
+                  image={user.image}
                   size={28}
                 />
                 <ChevronDown

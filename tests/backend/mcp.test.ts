@@ -15,6 +15,7 @@ const mockUser: ResolvedUser = {
   email: 'test@example.com',
   role: 'user',
   avatarSeed: null,
+  image: null,
 }
 
 const EXPECTED_TOOLS = [

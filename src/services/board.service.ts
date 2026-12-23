@@ -133,6 +133,7 @@ async function loadMembersByBoard(
       createdAt: boardMembers.createdAt,
       userName: userTable.name,
       userEmail: userTable.email,
+      image: userTable.image,
     })
     .from(boardMembers)
     .innerJoin(userTable, eq(boardMembers.userId, userTable.id))
@@ -148,6 +149,7 @@ async function loadMembersByBoard(
       createdAt: m.createdAt.toISOString(),
       userName: m.userName,
       userEmail: m.userEmail,
+      image: m.image,
     })
     grouped.set(m.boardId, list)
   }
@@ -235,6 +237,7 @@ export async function getBoardDetail(
         createdAt: boardMembers.createdAt,
         userName: userTable.name,
         userEmail: userTable.email,
+        image: userTable.image,
       })
       .from(boardMembers)
       .innerJoin(userTable, eq(boardMembers.userId, userTable.id))
@@ -297,6 +300,7 @@ export async function getBoardDetail(
     createdAt: m.createdAt.toISOString(),
     userName: m.userName,
     userEmail: m.userEmail,
+    image: m.image,
   }))
 
   return {
@@ -424,6 +428,13 @@ export async function deleteBoard(
   await assertCanManage(boardId, user)
 
   await db.delete(boards).where(eq(boards.id, boardId))
+
+  // Notify subscribers so open SSE streams close instead of leaking.
+  await publishBoardEvent(boardId, {
+    type: 'board.deleted',
+    at: new Date().toISOString(),
+    data: { boardId },
+  })
 }
 
 /**
@@ -448,6 +459,7 @@ export async function listBoardMembers(
       createdAt: boardMembers.createdAt,
       userName: userTable.name,
       userEmail: userTable.email,
+      image: userTable.image,
     })
     .from(boardMembers)
     .innerJoin(userTable, eq(boardMembers.userId, userTable.id))
@@ -461,5 +473,6 @@ export async function listBoardMembers(
     createdAt: m.createdAt.toISOString(),
     userName: m.userName,
     userEmail: m.userEmail,
+    image: m.image,
   }))
 }

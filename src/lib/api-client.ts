@@ -48,6 +48,7 @@ export interface BoardMemberSummaryDTO {
   userName: string
   userEmail: string
   avatarSeed: string | null
+  image: string | null
   role: BoardRole
 }
 
@@ -119,6 +120,7 @@ function toBoardSummaryDTO(summary: WireBoardSummary): BoardSummaryDTO {
       userName: m.userName ?? m.userEmail ?? 'Unknown',
       userEmail: m.userEmail ?? '',
       avatarSeed: null,
+      image: m.image ?? null,
       role: m.role,
     })),
   }
@@ -213,14 +215,30 @@ export async function getMe(): Promise<UserDTO> {
   return user
 }
 
-/** PATCH /api/me — update display name and/or avatar seed. */
+/** PATCH /api/me — update display name. */
 export async function updateMe(patch: {
   name?: string
-  avatarSeed?: string | null
 }): Promise<UserDTO> {
   const { user } = await request<{ user: UserDTO }>('/api/me', {
     method: 'PATCH',
     body: patch,
+  })
+  return user
+}
+
+/** POST /api/me/avatar — upload a custom profile picture (data URL). */
+export async function uploadAvatar(dataUrl: string): Promise<UserDTO> {
+  const { user } = await request<{ user: UserDTO }>('/api/me/avatar', {
+    method: 'POST',
+    body: { dataUrl },
+  })
+  return user
+}
+
+/** DELETE /api/me/avatar — remove custom PFP, revert to Winkfold. */
+export async function removeAvatar(): Promise<UserDTO> {
+  const { user } = await request<{ user: UserDTO }>('/api/me/avatar', {
+    method: 'DELETE',
   })
   return user
 }

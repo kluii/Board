@@ -8,10 +8,11 @@
  */
 
 import { useState } from 'react'
-import { useSortable, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { useSortable, SortableContext, verticalListSortingStrategy, defaultAnimateLayoutChanges } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { MoreHorizontal, Plus, Trash2, Pencil } from 'lucide-react'
 import type { CardDTO, ColumnDTO, TagDTO } from '~/types/kanban'
+import { compareRanks } from '~/lib/lexorank'
 import { BoardCard } from '~/components/BoardCard'
 import { ConfirmDialog } from '~/components/Modal'
 
@@ -19,7 +20,12 @@ interface BoardColumnProps {
   column: ColumnDTO
   cards: CardDTO[]
   allTags: TagDTO[]
-  members: { userId: string; userName: string; avatarSeed?: string | null }[]
+  members: {
+    userId: string
+    userName: string
+    avatarSeed?: string | null
+    image?: string | null
+  }[]
   /** Whether the current user can write (member/owner). */
   canWrite: boolean
   /** Whether the current user can manage the board (owner). */
@@ -70,6 +76,10 @@ export function BoardColumn({
     id: column.id,
     data: { type: 'column', column },
     disabled: !canWrite,
+    animateLayoutChanges: (args) =>
+      args.isSorting || args.wasDragging
+        ? false
+        : defaultAnimateLayoutChanges(args),
   })
 
   const style = {
@@ -77,9 +87,7 @@ export function BoardColumn({
     transition,
   }
 
-  const sortedCards = [...cards].sort((a, b) =>
-    a.position.localeCompare(b.position),
-  )
+  const sortedCards = [...cards].sort((a, b) => compareRanks(a.position, b.position))
 
   const handleTitleSubmit = () => {
     const trimmed = titleValue.trim()
@@ -192,7 +200,7 @@ export function BoardColumn({
                       setConfirmDelete(true)
                       setMenuOpen(false)
                     }}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-sm text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] transition-colors"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-600/10 dark:text-red-500 dark:hover:bg-red-500/10 transition-colors"
                   >
                     <Trash2 size={14} />
                     Delete

@@ -7,7 +7,7 @@
  * feedback on drag-and-drop operations.
  */
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   useQuery,
@@ -21,13 +21,14 @@ import { TagBadge } from '~/components/TagBadge'
 import { KanbanBoard } from '~/components/KanbanBoard'
 import { CardModal } from '~/components/CardModal'
 import { BoardSettingsModal } from '~/components/BoardSettingsModal'
+import { useToast } from '~/components/Toast'
 import { useBoardEvents } from '~/hooks/use-board-events'
 import {
   computeMoveRank,
   computeCrossColumnRank,
   filterCardsByTags,
 } from '~/hooks/dnd-utils'
-import { rankAfter, rankBetween } from '~/lib/lexorank'
+import { compareRanks } from '~/lib/lexorank'
 import { getPermissions } from '~/lib/permissions'
 import { authClient } from '~/lib/auth-client'
 import {
@@ -57,8 +58,9 @@ function BoardPage() {
   const { boardId } = Route.useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { toast } = useToast()
 
-  const [selectedCard, setSelectedCard] = useState<CardDTO | null>(null)
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [activeTagIds, setActiveTagIds] = useState<Set<string>>(new Set())
   const [editingTitle, setEditingTitle] = useState(false)
@@ -76,19 +78,40 @@ function BoardPage() {
 
   const boardQueryKey = ['board', boardId]
 
-  const { data: boardData, isLoading } = useQuery({
+  const { data: boardData, isLoading, isError } = useQuery({
     queryKey: boardQueryKey,
     queryFn: () => getBoard(boardId),
     enabled: !!session,
   })
 
-  // SSE: invalidate board query on remote events.
+  // SSE: invalidate board query on remote events — but never mid-drag.
+  // Events arriving during an active drag queue a single refetch that
+  // fires when the drag ends, so the optimistic drag state is not
+  // clobbered by a remote invalidation.
+  const isDraggingRef = useRef(false)
+  const pendingRefetchRef = useRef(false)
+
   const handleBoardEvent = useCallback(() => {
+    if (isDraggingRef.current) {
+      pendingRefetchRef.current = true
+      return
+    }
     queryClient.invalidateQueries({ queryKey: boardQueryKey })
   }, [queryClient, boardId])
 
+  const handleDraggingChange = useCallback(
+    (dragging: boolean) => {
+      isDraggingRef.current = dragging
+      if (!dragging && pendingRefetchRef.current) {
+        pendingRefetchRef.current = false
+        queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      }
+    },
+    [queryClient, boardId],
+  )
+
   const sseConnected = useBoardEvents(
-    session ? boardId : null,
+    session && boardData ? boardId : null,
     handleBoardEvent,
   )
 
@@ -109,13 +132,23 @@ function BoardPage() {
   const perms = getPermissions(currentUserRole, me?.role === 'admin')
 
   const sortedColumns = [...columns].sort((a, b) =>
-    a.position.localeCompare(b.position),
+    compareRanks(a.position, b.position),
+  )
+
+  /**
+   * The open card is DERIVED from the query cache, not copied into local
+   * state — SSE updates and error rollbacks stay in sync in the modal.
+   */
+  const selectedCard = useMemo(
+    () => cards.find((c) => c.id === selectedCardId) ?? null,
+    [cards, selectedCardId],
   )
 
   const memberSummaries = members.map((m) => ({
     userId: m.userId,
     userName: m.userName ?? 'Unknown',
     avatarSeed: null,
+    image: m.image ?? null,
   }))
 
   // Filter cards by active tags.
@@ -131,6 +164,10 @@ function BoardPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
       queryClient.invalidateQueries({ queryKey: ['boards'] })
+      toast('Board updated', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to update board', 'error')
     },
   })
 
@@ -138,7 +175,11 @@ function BoardPage() {
     mutationFn: () => deleteBoard(boardId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['boards'] })
+      toast('Board deleted', 'destructive')
       navigate({ to: '/' })
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to delete board', 'error')
     },
   })
 
@@ -147,6 +188,10 @@ function BoardPage() {
       addBoardMember(boardId, { email, role: role as never }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Member added', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to add member', 'error')
     },
   })
 
@@ -155,6 +200,10 @@ function BoardPage() {
       updateBoardMember(boardId, userId, { role: role as never }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Member updated', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to update member', 'error')
     },
   })
 
@@ -162,25 +211,59 @@ function BoardPage() {
     mutationFn: (userId: string) => removeBoardMember(boardId, userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Member removed', 'destructive')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to remove member', 'error')
     },
   })
 
   const createColumnMutation = useMutation({
-    mutationFn: (title: string) => {
-      const lastCol = sortedColumns[sortedColumns.length - 1]
-      const position = lastCol ? rankAfter(lastCol.position) : rankBetween(null, null)
-      return createColumn(boardId, { title, position })
-    },
+    // No client-computed position: the backend assigns the next rank
+    // atomically, so rapid quick-adds can never collide.
+    mutationFn: (title: string) => createColumn(boardId, { title }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Column added', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to add column', 'error')
     },
   })
 
   const updateColumnMutation = useMutation({
     mutationFn: ({ columnId, patch }: { columnId: string; patch: { title?: string; position?: string } }) =>
       updateColumn(boardId, columnId, patch),
-    onSuccess: () => {
+    onMutate: async ({ columnId, patch }) => {
+      const previous = queryClient.getQueryData<BoardDetailDTO>(boardQueryKey)
+
+      // Synchronous optimistic cache update — runs before any await so
+      // React never renders a frame with stale order after drag end.
+      if (previous) {
+        queryClient.setQueryData<BoardDetailDTO>(boardQueryKey, {
+          ...previous,
+          columns: previous.columns.map((c) =>
+            c.id === columnId ? { ...c, ...patch } : c,
+          ),
+        })
+      }
+
+      await queryClient.cancelQueries({ queryKey: boardQueryKey })
+
+      return { previous }
+    },
+    onError: (err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(boardQueryKey, context.previous)
+      }
+      toast(err instanceof Error ? err.message : 'Failed to update column', 'error')
+    },
+    onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast(
+        vars.patch.title !== undefined ? 'Column renamed' : 'Column moved',
+        'success',
+      )
     },
   })
 
@@ -188,20 +271,24 @@ function BoardPage() {
     mutationFn: (columnId: string) => deleteColumn(boardId, columnId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Column deleted', 'destructive')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to delete column', 'error')
     },
   })
 
   const createCardMutation = useMutation({
-    mutationFn: ({ columnId, title }: { columnId: string; title: string }) => {
-      const colCards = cards
-        .filter((c) => c.columnId === columnId)
-        .sort((a, b) => a.position.localeCompare(b.position))
-      const lastCard = colCards[colCards.length - 1]
-      const position = lastCard ? rankAfter(lastCard.position) : rankBetween(null, null)
-      return createCard(boardId, { columnId, title, position })
-    },
+    // No client-computed position: the backend appends atomically, so
+    // rapid quick-adds can never produce duplicate lexoranks.
+    mutationFn: ({ columnId, title }: { columnId: string; title: string }) =>
+      createCard(boardId, { columnId, title }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Card created', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to create card', 'error')
     },
   })
 
@@ -231,9 +318,10 @@ function BoardPage() {
       patch: Parameters<typeof updateCard>[2]
     }) => updateCard(boardId, cardId, patch),
     onMutate: async ({ cardId, patch }) => {
-      await queryClient.cancelQueries({ queryKey: boardQueryKey })
       const previous = queryClient.getQueryData<BoardDetailDTO>(boardQueryKey)
 
+      // Synchronous optimistic cache update — runs before any await so
+      // React never renders a frame with stale order after drag end.
       if (previous) {
         queryClient.setQueryData<BoardDetailDTO>(boardQueryKey, {
           ...previous,
@@ -243,10 +331,9 @@ function BoardPage() {
         })
       }
 
-      // Optimistic selectedCard update.
-      setSelectedCard((prev) =>
-        prev && prev.id === cardId ? applyCardPatch(prev, patch) : prev,
-      )
+      // Cancel in-flight queries after the optimistic update is committed
+      // so a late response cannot clobber it.
+      await queryClient.cancelQueries({ queryKey: boardQueryKey })
 
       return { previous }
     },
@@ -254,12 +341,10 @@ function BoardPage() {
       if (context?.previous) {
         queryClient.setQueryData(boardQueryKey, context.previous)
       }
+      toast('Failed to update card', 'error')
     },
-    onSuccess: (updatedCard) => {
-      // Sync selectedCard with the authoritative server response.
-      setSelectedCard((prev) =>
-        prev && prev.id === updatedCard.id ? updatedCard : prev,
-      )
+    onSuccess: () => {
+      toast('Card updated', 'success')
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
@@ -270,7 +355,11 @@ function BoardPage() {
     mutationFn: (cardId: string) => deleteCard(boardId, cardId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
-      setSelectedCard(null)
+      setSelectedCardId(null)
+      toast('Card deleted', 'destructive')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to delete card', 'error')
     },
   })
 
@@ -279,6 +368,10 @@ function BoardPage() {
       createTag(boardId, { name, pattern }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: boardQueryKey })
+      toast('Tag created', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to create tag', 'error')
     },
   })
 
@@ -288,6 +381,26 @@ function BoardPage() {
 
   if (!sessionPending && !session) {
     return null
+  }
+
+  if (isError) {
+    return (
+      <div className="min-h-screen bg-[var(--color-bg)]">
+        <Navbar user={me ?? null} />
+        <div className="flex flex-col items-center justify-center gap-4 py-32">
+          <p className="text-[var(--color-fg-muted)]">
+            Board not found or access denied
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate({ to: '/' })}
+            className="rounded-lg border border-[var(--color-border-strong)] px-4 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+          >
+            Back to Boards
+          </button>
+        </div>
+      </div>
+    )
   }
 
   if (isLoading || !boardData || !board || !currentUserRole) {
@@ -527,7 +640,7 @@ function BoardPage() {
             members={memberSummaries}
             canWrite={perms.canWrite}
             canManage={perms.canManageBoard}
-            onCardClick={setSelectedCard}
+            onCardClick={(card) => setSelectedCardId(card.id)}
             onColumnRename={(columnId, title) =>
               updateColumnMutation.mutate({ columnId, patch: { title } })
             }
@@ -540,6 +653,7 @@ function BoardPage() {
             onCardMove={handleCardMove}
             onColumnMove={handleColumnMove}
             onAddColumn={(title) => createColumnMutation.mutate(title)}
+            onDraggingChange={handleDraggingChange}
           />
         </div>
       </div>
@@ -551,7 +665,7 @@ function BoardPage() {
         tags={tags}
         members={members}
         canWrite={perms.canWrite}
-        onClose={() => setSelectedCard(null)}
+        onClose={() => setSelectedCardId(null)}
         onUpdate={handleCardUpdate}
         onDelete={handleCardDelete}
         onCreateTag={handleCreateTag}

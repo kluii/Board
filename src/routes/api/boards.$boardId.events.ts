@@ -76,6 +76,19 @@ export const Route = createFileRoute('/api/boards/$boardId/events')({
             // Subscribe to board events.
             try {
               unsubscribe = await subscribeBoardEvents(boardId, (event) => {
+                // Revocation events close the stream immediately: the board
+                // is gone, or this user was removed from it (admins keep
+                // access to every board, so their streams stay open).
+                if (
+                  event.type === 'board.deleted' ||
+                  (event.type === 'member.removed' &&
+                    (event.data as { userId?: string } | undefined)?.userId ===
+                      auth.user.id &&
+                    auth.user.role !== 'admin')
+                ) {
+                  cleanup()
+                  return
+                }
                 send(`data: ${JSON.stringify(event)}\n\n`)
               })
             } catch (err) {

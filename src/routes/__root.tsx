@@ -9,6 +9,7 @@ import {
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import appCss from '~/styles/app.css?url'
 import { themeInitScript } from '~/hooks/use-theme'
+import { ToastProvider } from '~/components/Toast'
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
@@ -23,7 +24,12 @@ export const Route = createRootRouteWithContext<{
         content: 'Open-source, self-hosted Kanban board.',
       },
     ],
-    links: [{ rel: 'stylesheet', href: appCss }],
+    links: [
+      { rel: 'stylesheet', href: appCss },
+      { rel: 'icon', type: 'image/svg+xml', href: '/logos/klui-white.svg', media: '(prefers-color-scheme: dark)' },
+      { rel: 'icon', type: 'image/svg+xml', href: '/logos/klui-dark.svg', media: '(prefers-color-scheme: light)' },
+      { rel: 'icon', type: 'image/png', href: '/logos/klui-white.png' },
+    ],
     scripts: [
       {
         // Apply persisted theme before first paint to prevent FOUC.
@@ -38,9 +44,11 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext()
   return (
     <QueryClientProvider client={queryClient}>
-      <RootDocument>
-        <Outlet />
-      </RootDocument>
+      <ToastProvider>
+        <RootDocument>
+          <Outlet />
+        </RootDocument>
+      </ToastProvider>
     </QueryClientProvider>
   )
 }

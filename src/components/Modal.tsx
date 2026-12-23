@@ -116,6 +116,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = 'Delete',
+  destructive = true,
 }: {
   open: boolean
   onClose: () => void
@@ -123,6 +124,7 @@ export function ConfirmDialog({
   title: string
   message: string
   confirmLabel?: string
+  destructive?: boolean
 }) {
   return (
     <Modal
@@ -145,7 +147,11 @@ export function ConfirmDialog({
               onConfirm()
               onClose()
             }}
-            className="rounded-lg bg-[var(--color-fg)] px-4 py-2 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 transition-opacity"
+            className={
+              destructive
+                ? 'rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white border border-red-600 hover:bg-red-700 hover:border-red-700 dark:bg-red-600 dark:hover:bg-red-500 dark:hover:border-red-500 transition-colors'
+                : 'rounded-lg bg-[var(--color-fg)] px-4 py-2 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 transition-opacity'
+            }
           >
             {confirmLabel}
           </button>

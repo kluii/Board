@@ -1,5 +1,10 @@
 @import 'tailwindcss';
 
+/* Dark mode follows the `dark` class on <html>, not the OS preference,
+   so every `dark:*` utility (logo, destructive buttons) matches the
+   theme toggle. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /**
  * Klui Board design tokens.
  * Strictly monochrome, desaturated palette. No accent colors.
@@ -153,4 +158,16 @@ body {
   border: none;
   border-top: 1px solid var(--color-border);
   margin: 1em 0;
+}
+
+/* Toast slide-in animation */
+@keyframes toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }

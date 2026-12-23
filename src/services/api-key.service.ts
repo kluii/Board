@@ -111,6 +111,8 @@ export async function createUserApiKey(
       key: hashed,
       enabled: true,
       rateLimitEnabled: true,
+      rateLimitTimeWindow: 60_000,
+      rateLimitMax: 120,
       requestCount: 0,
       createdAt: now,
       updatedAt: now,

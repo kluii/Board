@@ -134,3 +134,34 @@ export function rankBetween(
 ): string {
   return midpoint(prev, next)
 }
+
+/** Maximum accepted length for a caller-supplied rank. */
+export const MAX_RANK_LENGTH = 256
+
+/**
+ * Check whether a string is a valid fractional rank.
+ *
+ * A valid rank is 1-256 chars over the base-36 alphabet and never ends
+ * with the zero digit (the density invariant). Used to validate
+ * caller-supplied `position` values before they reach the database.
+ *
+ * @param rank - The candidate rank string.
+ */
+export function isValidRank(rank: string): boolean {
+  return (
+    typeof rank === 'string' &&
+    rank.length > 0 &&
+    rank.length <= MAX_RANK_LENGTH &&
+    /^[0-9a-z]*[1-9a-z]$/.test(rank)
+  )
+}
+
+/**
+ * Compare two ranks with plain ASCII order — the same ordering
+ * `midpoint` assumes. `localeCompare` must NOT be used for ranks: it
+ * orders punctuation and case differently and can disagree with the
+ * algorithm.
+ */
+export function compareRanks(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}

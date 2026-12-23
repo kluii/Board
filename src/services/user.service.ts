@@ -30,12 +30,13 @@ export async function getMe(user: ResolvedUser): Promise<UserDTO> {
     email: row.email,
     role: row.role,
     avatarSeed: row.avatarSeed,
+    image: row.image,
     createdAt: row.createdAt.toISOString(),
   }
 }
 
 /**
- * Update the current user's profile (name and/or avatarSeed).
+ * Update the current user's profile (display name only).
  *
  * @param user - The authenticated caller.
  * @param input - Fields to update.
@@ -43,7 +44,7 @@ export async function getMe(user: ResolvedUser): Promise<UserDTO> {
  */
 export async function updateMe(
   user: ResolvedUser,
-  input: { name?: string; avatarSeed?: string | null },
+  input: { name?: string },
 ): Promise<UserDTO> {
   const updates: Partial<typeof userTable.$inferInsert> = {
     updatedAt: new Date(),
@@ -54,11 +55,43 @@ export async function updateMe(
     if (!name) throw badRequest('Name cannot be empty')
     updates.name = name
   }
-  if (input.avatarSeed !== undefined) {
-    updates.avatarSeed = input.avatarSeed?.trim() || null
-  }
 
   await db.update(userTable).set(updates).where(eq(userTable.id, user.id))
+
+  return getMe(user)
+}
+
+/**
+ * Set the current user's custom avatar (profile picture).
+ *
+ * @param user - The authenticated caller.
+ * @param dataUrl - Validated data URL (PNG/JPEG/WebP, <= 512 KB).
+ * @returns The updated user DTO.
+ */
+export async function setAvatar(
+  user: ResolvedUser,
+  dataUrl: string,
+): Promise<UserDTO> {
+  await db
+    .update(userTable)
+    .set({ image: dataUrl, updatedAt: new Date() })
+    .where(eq(userTable.id, user.id))
+
+  return getMe(user)
+}
+
+/**
+ * Remove the current user's custom avatar, reverting to the generated
+ * Winkfold avatar.
+ *
+ * @param user - The authenticated caller.
+ * @returns The updated user DTO.
+ */
+export async function removeAvatar(user: ResolvedUser): Promise<UserDTO> {
+  await db
+    .update(userTable)
+    .set({ image: null, updatedAt: new Date() })
+    .where(eq(userTable.id, user.id))
 
   return getMe(user)
 }

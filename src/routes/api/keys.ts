@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { createUserApiKey, listUserApiKeys } from '~/services/api-key.service'
-import { errorResponse, parseBody, requireUser } from './-helpers'
+import { errorResponse, parseBody, requireSessionUser } from './-helpers'
 
 /**
  * `/api/keys` — manage the caller's API keys.
@@ -18,7 +18,7 @@ export const Route = createFileRoute('/api/keys')({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const auth = await requireUser(request)
+        const auth = await requireSessionUser(request)
         if ('response' in auth) return auth.response
         try {
           const keys = await listUserApiKeys(auth.user)
@@ -28,7 +28,7 @@ export const Route = createFileRoute('/api/keys')({
         }
       },
       POST: async ({ request }) => {
-        const auth = await requireUser(request)
+        const auth = await requireSessionUser(request)
         if ('response' in auth) return auth.response
         const body = await parseBody(request, createKeySchema)
         if ('response' in body) return body.response

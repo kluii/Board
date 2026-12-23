@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  compareRanks,
   initialRank,
+  isValidRank,
   rankAfter,
   rankBefore,
   rankBetween,
@@ -152,5 +154,63 @@ describe('rankBetween', () => {
     for (let i = 1; i < ranks.length; i++) {
       expect(ranks[i] > ranks[i - 1]).toBe(true)
     }
+  })
+})
+
+describe('isValidRank', () => {
+  it('accepts ranks produced by the algorithm', () => {
+    expect(isValidRank(initialRank())).toBe(true)
+    expect(isValidRank(rankAfter('i'))).toBe(true)
+    expect(isValidRank(rankBefore('i'))).toBe(true)
+    expect(isValidRank(rankBetween('a', 'c'))).toBe(true)
+  })
+
+  it('rejects empty and non-string input', () => {
+    expect(isValidRank('')).toBe(false)
+    expect(isValidRank(undefined as unknown as string)).toBe(false)
+    expect(isValidRank(null as unknown as string)).toBe(false)
+  })
+
+  it('rejects ranks ending in the zero digit', () => {
+    expect(isValidRank('a0')).toBe(false)
+    expect(isValidRank('0')).toBe(false)
+    expect(isValidRank('i0')).toBe(false)
+  })
+
+  it('rejects characters outside the base-36 alphabet', () => {
+    expect(isValidRank('A')).toBe(false)
+    expect(isValidRank('a-')).toBe(false)
+    expect(isValidRank('a_b')).toBe(false)
+    expect(isValidRank('hello!')).toBe(false)
+    expect(isValidRank('xyz ')).toBe(false)
+  })
+
+  it('rejects oversized ranks', () => {
+    expect(isValidRank('a'.repeat(256))).toBe(true)
+    expect(isValidRank('a'.repeat(257))).toBe(false)
+  })
+})
+
+describe('compareRanks', () => {
+  it('orders ranks with plain ASCII comparison', () => {
+    expect(compareRanks('a', 'b')).toBe(-1)
+    expect(compareRanks('b', 'a')).toBe(1)
+    expect(compareRanks('a', 'a')).toBe(0)
+    expect(compareRanks('i', 'ai')).toBe(1) // 'i' > 'ai' ASCII-wise
+    expect(compareRanks('a0', 'a')).toBe(1)
+  })
+
+  it('agrees with the ordering rankBetween produces', () => {
+    const a = initialRank()
+    const b = rankAfter(a)
+    const mid = rankBetween(a, b)
+    expect(compareRanks(a, mid)).toBe(-1)
+    expect(compareRanks(mid, b)).toBe(-1)
+  })
+
+  it('sorts a shuffled list into ascending rank order', () => {
+    const ranks = ['z', 'a', 'ai', 'i', 'b']
+    const sorted = [...ranks].sort(compareRanks)
+    expect(sorted).toEqual(['a', 'ai', 'b', 'i', 'z'])
   })
 })

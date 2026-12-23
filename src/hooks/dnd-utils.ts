@@ -7,7 +7,7 @@
  * for instant cache updates.
  */
 
-import { rankAfter, rankBefore, rankBetween } from '~/lib/lexorank'
+import { compareRanks, rankAfter, rankBefore, rankBetween } from '~/lib/lexorank'
 
 /** An item with a stable id and a fractional rank position. */
 export interface RankedItem {
@@ -33,7 +33,7 @@ export function computeMoveRank(
   activeId: string,
   overId: string | null,
 ): string {
-  const sorted = [...items].sort((a, b) => a.position.localeCompare(b.position))
+  const sorted = [...items].sort((a, b) => compareRanks(a.position, b.position))
   const activeIndex = sorted.findIndex((i) => i.id === activeId)
 
   if (overId === null) {
@@ -92,7 +92,7 @@ export function reorderList<T extends RankedItem>(
   activeId: string,
   overId: string | null,
 ): T[] {
-  const sorted = [...items].sort((a, b) => a.position.localeCompare(b.position))
+  const sorted = [...items].sort((a, b) => compareRanks(a.position, b.position))
   const active = sorted.find((i) => i.id === activeId)
   if (!active) return sorted
 
@@ -126,9 +126,7 @@ export function computeCrossColumnRank(
   targetColumnCards: RankedItem[],
   overCardId: string | null,
 ): string {
-  const sorted = [...targetColumnCards].sort((a, b) =>
-    a.position.localeCompare(b.position),
-  )
+  const sorted = [...targetColumnCards].sort((a, b) => compareRanks(a.position, b.position))
 
   if (sorted.length === 0) {
     return rankBetween(null, null)
@@ -170,4 +168,54 @@ export function filterCardsByTags<
     }
     return true
   })
+}
+
+/**
+ * Compute the live drag-preview column remap for a dragged card.
+ *
+ * During an active drag, this determines which column the dragged card
+ * should visually appear in based on what is being hovered over. Returns
+ * a Map of cardId -> targetColumnId, or null when no preview is needed.
+ *
+ * @param activeCardId - The id of the card being dragged.
+ * @param activeColumnId - The card's original column id.
+ * @param overId - The id of the droppable being hovered over.
+ * @param overType - The type of the droppable ('card' | 'column' | other).
+ * @param overCardColumnId - If over a card, that card's column id.
+ * @param columnIds - All valid column ids on the board.
+ * @param cardColumnMap - Map of cardId -> columnId for resolving card overs.
+ * @returns Updated preview map, or null to clear.
+ */
+export function computeDragPreview(
+  activeCardId: string,
+  activeColumnId: string,
+  overId: string | null,
+  overType: string | undefined,
+  overCardColumnId: string | null,
+  columnIds: string[],
+  cardColumnMap: Map<string, string>,
+): Map<string, string> | null {
+  if (!overId) return null
+
+  let targetColumnId: string | null = null
+
+  if (overType === 'card' && overCardColumnId) {
+    targetColumnId = overCardColumnId
+  } else if (overType === 'column') {
+    targetColumnId = overId
+  } else {
+    // Over a card's sortable id directly, or a column id.
+    const overCardCol = cardColumnMap.get(overId)
+    if (overCardCol) {
+      targetColumnId = overCardCol
+    } else if (columnIds.includes(overId)) {
+      targetColumnId = overId
+    }
+  }
+
+  if (!targetColumnId) return null
+
+  const preview = new Map<string, string>()
+  preview.set(activeCardId, targetColumnId)
+  return preview
 }

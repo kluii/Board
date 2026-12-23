@@ -35,6 +35,30 @@ export async function requireUser(
 }
 
 /**
+ * Authenticate via session cookie ONLY.
+ *
+ * Used on sensitive account routes (API key management): a Bearer API key
+ * must not be able to mint or revoke keys, so any `Authorization: Bearer`
+ * header is rejected with 403 before session resolution.
+ */
+export async function requireSessionUser(
+  request: Request,
+): Promise<{ user: ResolvedUser } | { response: Response }> {
+  const authHeader = request.headers.get('authorization')
+  if (authHeader && /^\s*bearer\s+/i.test(authHeader)) {
+    return {
+      response: Response.json(
+        {
+          error: 'API keys cannot manage API keys. Use session authentication.',
+        } satisfies ErrorBody,
+        { status: 403 },
+      ),
+    }
+  }
+  return requireUser(request)
+}
+
+/**
  * Parse and validate a JSON request body against a zod schema.
  * Returns a 400 Response when parsing or validation fails.
  */

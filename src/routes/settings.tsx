@@ -1,29 +1,31 @@
 /**
  * Account & Agent API Keys settings page.
  *
- * Profile section: edit display name, customize avatar seed with live
- * Winkfold preview.
+ * Profile section: edit display name, upload/remove a custom profile
+ * picture (PFP) that overrides the generated Winkfold avatar.
  *
  * API Keys section: list keys, create named keys (shown once in a copyable
  * box with MCP config snippet), and revoke keys.
  */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import {
   useQuery,
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query'
-import { Copy, Check, Plus, Trash2, Key } from 'lucide-react'
+import { Copy, Check, Plus, Trash2, Key, Upload, Camera } from 'lucide-react'
 import { Navbar } from '~/components/Navbar'
 import { Avatar, useWinkfoldStyle } from '~/components/Avatar'
 import { ConfirmDialog } from '~/components/Modal'
+import { useToast } from '~/components/Toast'
 import { authClient } from '~/lib/auth-client'
-import { buildAvatarUrl } from '~/lib/avatar'
 import {
   getMe,
   updateMe,
+  uploadAvatar,
+  removeAvatar,
   listApiKeys,
   createApiKey,
   revokeApiKey,
@@ -33,10 +35,49 @@ export const Route = createFileRoute('/settings')({
   component: SettingsPage,
 })
 
+/** Resize an image file to a 256x256 square cover crop via canvas. */
+function resizeImageToDataUrl(file: File, size = 256): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    const url = URL.createObjectURL(file)
+    img.onload = () => {
+      URL.revokeObjectURL(url)
+      const canvas = document.createElement('canvas')
+      canvas.width = size
+      canvas.height = size
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        reject(new Error('Canvas not supported'))
+        return
+      }
+      // Cover crop: scale to fill, center.
+      const scale = Math.max(size / img.width, size / img.height)
+      const w = img.width * scale
+      const h = img.height * scale
+      const x = (size - w) / 2
+      const y = (size - h) / 2
+      ctx.drawImage(img, x, y, w, h)
+      // Prefer WebP for size; fall back to PNG.
+      let dataUrl = canvas.toDataURL('image/webp', 0.85)
+      if (!dataUrl.startsWith('data:image/webp')) {
+        dataUrl = canvas.toDataURL('image/png')
+      }
+      resolve(dataUrl)
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('Failed to load image'))
+    }
+    img.src = url
+  })
+}
+
 function SettingsPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const winkfoldStyle = useWinkfoldStyle()
+  const { toast } = useToast()
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const { data: session, isPending: sessionPending } =
     authClient.useSession()
@@ -56,8 +97,8 @@ function SettingsPage() {
 
   // Profile form state.
   const [displayName, setDisplayName] = useState('')
-  const [avatarSeed, setAvatarSeed] = useState('')
   const [profileSaved, setProfileSaved] = useState(false)
+  const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false)
 
   // API key creation state.
   const [newKeyName, setNewKeyName] = useState('')
@@ -68,11 +109,13 @@ function SettingsPage() {
   const [copied, setCopied] = useState(false)
   const [revokeKeyId, setRevokeKeyId] = useState<string | null>(null)
 
-  // Sync form when me loads.
+  // Sync form on first load of each user only — a background `me`
+  // refetch must not overwrite an in-progress edit.
+  const hydratedForRef = useRef<string | null>(null)
   useEffect(() => {
-    if (me) {
+    if (me && hydratedForRef.current !== me.id) {
+      hydratedForRef.current = me.id
       setDisplayName(me.name)
-      setAvatarSeed(me.avatarSeed ?? '')
     }
   }, [me])
 
@@ -87,8 +130,37 @@ function SettingsPage() {
     mutationFn: updateMe,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['me'] })
+      queryClient.invalidateQueries({ queryKey: ['boards'] })
+      toast('Settings saved', 'success')
       setProfileSaved(true)
       setTimeout(() => setProfileSaved(false), 2000)
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to save profile', 'error')
+    },
+  })
+
+  const uploadAvatarMutation = useMutation({
+    mutationFn: uploadAvatar,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['me'] })
+      queryClient.invalidateQueries({ queryKey: ['boards'] })
+      toast('Avatar updated', 'success')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to upload avatar', 'error')
+    },
+  })
+
+  const removeAvatarMutation = useMutation({
+    mutationFn: removeAvatar,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['me'] })
+      queryClient.invalidateQueries({ queryKey: ['boards'] })
+      toast('Avatar removed', 'destructive')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to remove avatar', 'error')
     },
   })
 
@@ -96,8 +168,12 @@ function SettingsPage() {
     mutationFn: createApiKey,
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] })
+      toast('API key created', 'success')
       setCreatedKey({ name: newKeyName, keyValue: data.keyValue })
       setNewKeyName('')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to create API key', 'error')
     },
   })
 
@@ -105,6 +181,10 @@ function SettingsPage() {
     mutationFn: revokeApiKey,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['api-keys'] })
+      toast('API key revoked', 'destructive')
+    },
+    onError: (err) => {
+      toast(err instanceof Error ? err.message : 'Failed to revoke API key', 'error')
     },
   })
 
@@ -115,8 +195,22 @@ function SettingsPage() {
   const handleSaveProfile = () => {
     updateMeMutation.mutate({
       name: displayName.trim(),
-      avatarSeed: avatarSeed.trim() || null,
     })
+  }
+
+  const handleAvatarFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    // Reset input so the same file can be re-selected.
+    e.target.value = ''
+    try {
+      const dataUrl = await resizeImageToDataUrl(file, 256)
+      uploadAvatarMutation.mutate(dataUrl)
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to process image', 'error')
+    }
   }
 
   const handleCreateKey = () => {
@@ -128,9 +222,27 @@ function SettingsPage() {
 
   const handleCopyKey = async () => {
     if (!createdKey) return
-    await navigator.clipboard.writeText(createdKey.keyValue)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(createdKey.keyValue)
+      } else {
+        // Fallback for non-HTTPS origins (e.g. http://192.168.x.x) where
+        // the async Clipboard API is unavailable.
+        const textarea = document.createElement('textarea')
+        textarea.value = createdKey.keyValue
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        document.execCommand('copy')
+        document.body.removeChild(textarea)
+      }
+      setCopied(true)
+      toast('API key copied', 'success')
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast('Copy failed — select the key and copy manually', 'error')
+    }
   }
 
   const mcpConfigSnippet = createdKey
@@ -144,12 +256,6 @@ function SettingsPage() {
     }
   }
 }`
-    : ''
-
-  // Preview avatar URL.
-  const previewSeed = avatarSeed.trim() || me?.id || 'preview'
-  const previewAvatarUrl = me
-    ? buildAvatarUrl(previewSeed, winkfoldStyle)
     : ''
 
   const user = me ?? null
@@ -170,28 +276,57 @@ function SettingsPage() {
           </h2>
 
           <div className="flex items-start gap-6 flex-wrap">
-            {/* Avatar preview */}
-            <div className="flex flex-col items-center gap-2">
-              <div className="relative">
-                {me && previewAvatarUrl ? (
-                  <img
-                    src={previewAvatarUrl}
-                    alt="Avatar preview"
-                    width={80}
-                    height={80}
-                    className="rounded-full border-2 border-[var(--color-border-strong)] grayscale contrast-125"
-                  />
-                ) : (
-                  <Avatar
-                    userId={me?.id ?? ''}
-                    name={displayName || 'User'}
-                    avatarSeed={avatarSeed || null}
-                    size={80}
-                  />
+            {/* Avatar preview + upload */}
+            <div className="flex flex-col items-center gap-3">
+              <div className="relative group">
+                <Avatar
+                  userId={me?.id ?? ''}
+                  name={displayName || 'User'}
+                  email={me?.email}
+                  image={me?.image}
+                  size={80}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadAvatarMutation.isPending}
+                  className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                  aria-label="Upload photo"
+                >
+                  <Camera size={24} className="text-white" />
+                </button>
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleAvatarFileChange}
+                className="hidden"
+              />
+              <div className="flex flex-col items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadAvatarMutation.isPending}
+                  className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] disabled:opacity-50 transition-colors"
+                >
+                  <Upload size={13} />
+                  {uploadAvatarMutation.isPending ? 'Uploading…' : 'Upload photo'}
+                </button>
+                {me?.image && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRemoveAvatar(true)}
+                    disabled={removeAvatarMutation.isPending}
+                    className="flex items-center gap-1.5 rounded-lg border border-red-600/50 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-600 hover:text-white hover:border-red-600 dark:text-red-500 dark:border-red-500/50 dark:hover:bg-red-600 dark:hover:text-white transition-colors"
+                  >
+                    <Trash2 size={13} />
+                    Remove photo
+                  </button>
                 )}
               </div>
               <span className="text-xs text-[var(--color-muted)]">
-                Style: {winkfoldStyle}
+                {me?.image ? 'Custom photo' : `Winkfold: ${winkfoldStyle}`}
               </span>
             </div>
 
@@ -211,27 +346,6 @@ function SettingsPage() {
                   onChange={(e) => setDisplayName(e.target.value)}
                   className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3.5 py-2.5 text-sm text-[var(--color-fg)] outline-none focus:border-[var(--color-fg-muted)] transition-colors"
                 />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="avatar-seed"
-                  className="mb-1.5 block text-sm font-medium text-[var(--color-fg)]"
-                >
-                  Avatar Seed
-                </label>
-                <input
-                  id="avatar-seed"
-                  type="text"
-                  value={avatarSeed}
-                  onChange={(e) => setAvatarSeed(e.target.value)}
-                  placeholder={me?.id ?? 'Leave empty to use user ID'}
-                  className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3.5 py-2.5 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-fg-muted)] transition-colors"
-                />
-                <p className="mt-1.5 text-xs text-[var(--color-muted)]">
-                  Customize the seed to change your Winkfold avatar. Leave
-                  empty to use your user ID.
-                </p>
               </div>
 
               <div className="flex items-center gap-3">
@@ -363,7 +477,7 @@ function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setRevokeKeyId(key.id)}
-                    className="ml-4 shrink-0 rounded-lg p-2 text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                    className="ml-4 shrink-0 rounded-lg p-2 text-red-600 hover:bg-red-600/10 dark:text-red-500 dark:hover:bg-red-500/10 transition-colors"
                     aria-label={`Revoke ${key.name ?? 'key'}`}
                   >
                     <Trash2 size={16} />
@@ -391,6 +505,16 @@ function SettingsPage() {
         title="Revoke API Key"
         message="Are you sure you want to revoke this API key? Any agents using it will immediately lose access. This cannot be undone."
         confirmLabel="Revoke Key"
+      />
+
+      {/* Remove avatar confirmation */}
+      <ConfirmDialog
+        open={confirmRemoveAvatar}
+        onClose={() => setConfirmRemoveAvatar(false)}
+        onConfirm={() => removeAvatarMutation.mutate()}
+        title="Remove Photo"
+        message="Remove your custom profile picture? Your generated Winkfold avatar will be shown instead."
+        confirmLabel="Remove Photo"
       />
     </div>
   )
