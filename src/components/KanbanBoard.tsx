@@ -42,7 +42,12 @@ interface KanbanBoardProps {
   columns: ColumnDTO[]
   cards: CardDTO[]
   tags: TagDTO[]
-  members: { userId: string; userName: string; avatarSeed?: string | null }[]
+  members: {
+    userId: string
+    userName: string
+    avatarSeed?: string | null
+    image?: string | null
+  }[]
   canWrite: boolean
   canManage: boolean
   onCardClick: (card: CardDTO) => void

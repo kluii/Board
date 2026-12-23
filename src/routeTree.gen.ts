@@ -23,6 +23,7 @@ import { Route as BoardsBoardIdRouteImport } from './routes/boards/$boardId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBoardsBoardIdRouteImport } from './routes/api/boards.$boardId'
 import { Route as ApiKeysKeyIdRouteImport } from './routes/api/keys.$keyId'
+import { Route as ApiMeAvatarRouteImport } from './routes/api/me.avatar'
 import { Route as ApiBoardsBoardIdCardsRouteImport } from './routes/api/boards.$boardId.cards'
 import { Route as ApiBoardsBoardIdColumnsRouteImport } from './routes/api/boards.$boardId.columns'
 import { Route as ApiBoardsBoardIdEventsRouteImport } from './routes/api/boards.$boardId.events'
@@ -103,6 +104,11 @@ const ApiKeysKeyIdRoute = ApiKeysKeyIdRouteImport.update({
   path: '/$keyId',
   getParentRoute: () => ApiKeysRoute,
 } as any)
+const ApiMeAvatarRoute = ApiMeAvatarRouteImport.update({
+  id: '/avatar',
+  path: '/avatar',
+  getParentRoute: () => ApiMeRoute,
+} as any)
 const ApiBoardsBoardIdCardsRoute = ApiBoardsBoardIdCardsRouteImport.update({
   id: '/cards',
   path: '/cards',
@@ -163,11 +169,12 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/api/keys': typeof ApiKeysRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
-  '/api/me': typeof ApiMeRoute
+  '/api/me': typeof ApiMeRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
+  '/api/me/avatar': typeof ApiMeAvatarRoute
   '/api/boards/$boardId/cards': typeof ApiBoardsBoardIdCardsRouteWithChildren
   '/api/boards/$boardId/columns': typeof ApiBoardsBoardIdColumnsRouteWithChildren
   '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
@@ -188,11 +195,12 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/api/keys': typeof ApiKeysRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
-  '/api/me': typeof ApiMeRoute
+  '/api/me': typeof ApiMeRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
+  '/api/me/avatar': typeof ApiMeAvatarRoute
   '/api/boards/$boardId/cards': typeof ApiBoardsBoardIdCardsRouteWithChildren
   '/api/boards/$boardId/columns': typeof ApiBoardsBoardIdColumnsRouteWithChildren
   '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
@@ -214,11 +222,12 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/api/keys': typeof ApiKeysRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
-  '/api/me': typeof ApiMeRoute
+  '/api/me': typeof ApiMeRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
+  '/api/me/avatar': typeof ApiMeAvatarRoute
   '/api/boards/$boardId/cards': typeof ApiBoardsBoardIdCardsRouteWithChildren
   '/api/boards/$boardId/columns': typeof ApiBoardsBoardIdColumnsRouteWithChildren
   '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
@@ -246,6 +255,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/boards/$boardId'
     | '/api/keys/$keyId'
+    | '/api/me/avatar'
     | '/api/boards/$boardId/cards'
     | '/api/boards/$boardId/columns'
     | '/api/boards/$boardId/events'
@@ -271,6 +281,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/boards/$boardId'
     | '/api/keys/$keyId'
+    | '/api/me/avatar'
     | '/api/boards/$boardId/cards'
     | '/api/boards/$boardId/columns'
     | '/api/boards/$boardId/events'
@@ -296,6 +307,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/boards/$boardId'
     | '/api/keys/$keyId'
+    | '/api/me/avatar'
     | '/api/boards/$boardId/cards'
     | '/api/boards/$boardId/columns'
     | '/api/boards/$boardId/events'
@@ -317,7 +329,7 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   ApiKeysRoute: typeof ApiKeysRouteWithChildren
   ApiMcpRoute: typeof ApiMcpRoute
-  ApiMeRoute: typeof ApiMeRoute
+  ApiMeRoute: typeof ApiMeRouteWithChildren
   BoardsBoardIdRoute: typeof BoardsBoardIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -421,6 +433,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/keys/$keyId'
       preLoaderRoute: typeof ApiKeysKeyIdRouteImport
       parentRoute: typeof ApiKeysRoute
+    }
+    '/api/me/avatar': {
+      id: '/api/me/avatar'
+      path: '/avatar'
+      fullPath: '/api/me/avatar'
+      preLoaderRoute: typeof ApiMeAvatarRouteImport
+      parentRoute: typeof ApiMeRoute
     }
     '/api/boards/$boardId/cards': {
       id: '/api/boards/$boardId/cards'
@@ -582,6 +601,16 @@ const ApiKeysRouteChildren: ApiKeysRouteChildren = {
 const ApiKeysRouteWithChildren =
   ApiKeysRoute._addFileChildren(ApiKeysRouteChildren)
 
+interface ApiMeRouteChildren {
+  ApiMeAvatarRoute: typeof ApiMeAvatarRoute
+}
+
+const ApiMeRouteChildren: ApiMeRouteChildren = {
+  ApiMeAvatarRoute: ApiMeAvatarRoute,
+}
+
+const ApiMeRouteWithChildren = ApiMeRoute._addFileChildren(ApiMeRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
@@ -592,7 +621,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   ApiKeysRoute: ApiKeysRouteWithChildren,
   ApiMcpRoute: ApiMcpRoute,
-  ApiMeRoute: ApiMeRoute,
+  ApiMeRoute: ApiMeRouteWithChildren,
   BoardsBoardIdRoute: BoardsBoardIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }

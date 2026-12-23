@@ -23,6 +23,7 @@ const testUser: ResolvedUser = {
   email: 'test@test.com',
   role: 'user',
   avatarSeed: null,
+  image: null,
 }
 
 beforeEach(() => {

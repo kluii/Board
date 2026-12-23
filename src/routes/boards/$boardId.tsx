@@ -118,6 +118,7 @@ function BoardPage() {
     userId: m.userId,
     userName: m.userName ?? 'Unknown',
     avatarSeed: null,
+    image: m.image ?? null,
   }))
 
   // Filter cards by active tags.

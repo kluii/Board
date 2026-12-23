@@ -112,6 +112,7 @@ export function Navbar({ user, breadcrumb }: NavbarProps) {
                   name={user.name}
                   email={user.email}
                   avatarSeed={user.avatarSeed}
+                  image={user.image}
                   size={28}
                 />
                 <ChevronDown

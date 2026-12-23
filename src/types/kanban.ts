@@ -20,6 +20,8 @@ export interface UserDTO {
   email: string
   role: UserRole
   avatarSeed: string | null
+  /** Custom uploaded profile picture as a validated data URL, or null. */
+  image: string | null
   createdAt: string
 }
 
@@ -30,6 +32,7 @@ export interface ResolvedUser {
   email: string
   role: UserRole
   avatarSeed: string | null
+  image: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -81,6 +84,8 @@ export interface BoardMemberDTO {
   userName?: string
   /** Joined user email. */
   userEmail?: string
+  /** Joined user custom profile picture (data URL), or null. */
+  image?: string | null
 }
 
 // ---------------------------------------------------------------------------

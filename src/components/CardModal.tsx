@@ -359,6 +359,7 @@ export function CardModal({
                       userId={member.userId}
                       name={member.userName ?? 'Unknown'}
                       avatarSeed={null}
+                      image={member.image}
                       size={24}
                     />
                     <span className="text-xs font-medium text-[var(--color-fg)]">

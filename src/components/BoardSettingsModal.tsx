@@ -195,6 +195,7 @@ export function BoardSettingsModal({
                         userId={member.userId}
                         name={member.userName ?? 'Unknown'}
                         avatarSeed={null}
+                        image={member.image}
                         size={32}
                       />
                       <div className="min-w-0">

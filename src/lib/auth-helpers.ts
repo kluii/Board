@@ -52,6 +52,7 @@ export async function resolveRequestUser(
           email: userTable.email,
           role: userTable.role,
           avatarSeed: userTable.avatarSeed,
+          image: userTable.image,
         })
         .from(userTable)
         .where(eq(userTable.id, result.key.referenceId))
@@ -64,6 +65,7 @@ export async function resolveRequestUser(
         email: user.email,
         role: user.role,
         avatarSeed: user.avatarSeed,
+        image: user.image,
       }
     }
     // Bearer scheme present but empty key — reject, do not fall through.
@@ -81,6 +83,7 @@ export async function resolveRequestUser(
       email: session.user.email,
       role: (session.user.role as 'admin' | 'user') ?? 'user',
       avatarSeed: (session.user.avatarSeed as string | null) ?? null,
+      image: (session.user.image as string | null) ?? null,
     }
   }
 

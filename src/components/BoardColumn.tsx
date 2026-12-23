@@ -19,7 +19,12 @@ interface BoardColumnProps {
   column: ColumnDTO
   cards: CardDTO[]
   allTags: TagDTO[]
-  members: { userId: string; userName: string; avatarSeed?: string | null }[]
+  members: {
+    userId: string
+    userName: string
+    avatarSeed?: string | null
+    image?: string | null
+  }[]
   /** Whether the current user can write (member/owner). */
   canWrite: boolean
   /** Whether the current user can manage the board (owner). */

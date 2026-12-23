@@ -38,7 +38,12 @@ export async function addMemberByEmail(
 
   // Find the target user by email.
   const userRows = await db
-    .select({ id: userTable.id, name: userTable.name, email: userTable.email })
+    .select({
+      id: userTable.id,
+      name: userTable.name,
+      email: userTable.email,
+      image: userTable.image,
+    })
     .from(userTable)
     .where(eq(userTable.email, email))
     .limit(1)
@@ -63,6 +68,7 @@ export async function addMemberByEmail(
     createdAt: new Date().toISOString(),
     userName: target.name,
     userEmail: target.email,
+    image: target.image,
   }
 
   await publishBoardEvent(boardId, {
@@ -136,7 +142,7 @@ export async function updateMemberRole(
       )
 
     const userRows = await tx
-      .select({ name: userTable.name, email: userTable.email })
+      .select({ name: userTable.name, email: userTable.email, image: userTable.image })
       .from(userTable)
       .where(eq(userTable.id, targetUserId))
       .limit(1)
@@ -148,6 +154,7 @@ export async function updateMemberRole(
       createdAt: existing.createdAt.toISOString(),
       userName: userRows[0]?.name,
       userEmail: userRows[0]?.email,
+      image: userRows[0]?.image,
     } satisfies BoardMemberDTO
   })
 

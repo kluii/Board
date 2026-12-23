@@ -18,7 +18,12 @@ interface BoardCardProps {
   /** All board tags (for resolving card.tagIds to TagDTO). */
   allTags: TagDTO[]
   /** Member info for assignee avatars. */
-  members: { userId: string; userName: string; avatarSeed?: string | null }[]
+  members: {
+    userId: string
+    userName: string
+    avatarSeed?: string | null
+    image?: string | null
+  }[]
   /** Whether drag-and-drop is disabled (viewer role). */
   dragDisabled?: boolean
   /** Called when the card is clicked (opens detail modal). */
@@ -122,6 +127,7 @@ export function BoardCard({
               userId={m.userId}
               name={m.userName}
               avatarSeed={m.avatarSeed}
+              image={m.image}
               size={22}
               className="ring-2 ring-[var(--color-surface)]"
             />
@@ -143,7 +149,12 @@ export function BoardCardOverlay({
 }: {
   card: CardDTO
   allTags: TagDTO[]
-  members: { userId: string; userName: string; avatarSeed?: string | null }[]
+  members: {
+    userId: string
+    userName: string
+    avatarSeed?: string | null
+    image?: string | null
+  }[]
 }) {
   const cardTags = card.tags ?? []
   const assigneeIds = card.assigneeIds ?? []
@@ -174,6 +185,7 @@ export function BoardCardOverlay({
               userId={m.userId}
               name={m.userName}
               avatarSeed={m.avatarSeed}
+              image={m.image}
               size={22}
               className="ring-2 ring-[var(--color-surface)]"
             />
