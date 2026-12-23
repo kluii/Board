@@ -96,6 +96,7 @@ export function BoardCard({
       <div
         ref={setNodeRef}
         style={style}
+        data-no-pan="true"
         className="rounded-lg border-2 border-dashed border-[var(--color-border-strong)] bg-[var(--color-overlay)] min-h-[80px]"
         aria-hidden="true"
       />
@@ -106,6 +107,7 @@ export function BoardCard({
     <div
       ref={setNodeRef}
       style={style}
+      data-no-pan="true"
       {...attributes}
       {...listeners}
       onClick={onClick}

@@ -17,16 +17,18 @@ import {
   DndContext,
   DragOverlay,
   PointerSensor,
-  KeyboardSensor,
+  KeyboardSensor as DndKitKeyboardSensor,
   useSensor,
   useSensors,
   closestCorners,
   pointerWithin,
   rectIntersection,
+  type Activators,
   type CollisionDetection,
   type DragStartEvent,
   type DragOverEvent,
   type DragEndEvent,
+  type KeyboardSensorOptions,
 } from '@dnd-kit/core'
 import {
   SortableContext,
@@ -90,6 +92,35 @@ const collisionDetection: CollisionDetection = (args) => {
 }
 
 /**
+ * KeyboardSensor subclass that refuses to activate when the event target is
+ * an editable element (input, textarea, select, contentEditable). Belt-and-
+ * suspenders: typing in ANY inline input can never start a keyboard drag,
+ * even if stopPropagation on the input is bypassed.
+ */
+class SafeKeyboardSensor extends DndKitKeyboardSensor {
+  static activators: Activators<KeyboardSensorOptions> = [
+    {
+      eventName: 'onKeyDown',
+      handler: (event, options, context) => {
+        const target = event.target as HTMLElement | null
+        if (target) {
+          const tag = target.tagName
+          if (
+            tag === 'INPUT' ||
+            tag === 'TEXTAREA' ||
+            tag === 'SELECT' ||
+            target.isContentEditable
+          ) {
+            return false
+          }
+        }
+        return DndKitKeyboardSensor.activators[0].handler(event, options, context)
+      },
+    },
+  ]
+}
+
+/**
  * Kanban board canvas with tactile drag-and-drop.
  */
 export function KanbanBoard({
@@ -135,7 +166,7 @@ export function KanbanBoard({
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
     }),
-    useSensor(KeyboardSensor, {
+    useSensor(SafeKeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   )
@@ -362,7 +393,7 @@ export function KanbanBoard({
 
         {/* Add column composer */}
         {canWrite && (
-          <div className="w-[300px] shrink-0">
+          <div className="w-[300px] shrink-0" data-no-pan="true">
             {addColumnOpen ? (
               <div className="rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-3">
                 <input

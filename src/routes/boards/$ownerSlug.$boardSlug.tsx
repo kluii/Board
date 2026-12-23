@@ -82,6 +82,9 @@ function BoardPage() {
 
   const searchInputRef = useRef<HTMLInputElement>(null)
   const filterRef = useRef<HTMLDivElement>(null)
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const [isPanning, setIsPanning] = useState(false)
+  const panStateRef = useRef<{ startX: number; startScrollLeft: number } | null>(null)
 
   const { data: session, isPending: sessionPending } =
     authClient.useSession()
@@ -163,6 +166,69 @@ function BoardPage() {
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [filterOpen])
+
+  // Drag-to-pan: click-and-drag on empty canvas (or middle-click anywhere)
+  // scrolls the board horizontally, Trello-style.
+  const handlePanMouseDown = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      const container = scrollContainerRef.current
+      if (!container) return
+
+      // Middle-click pans anywhere on the board.
+      if (e.button === 1) {
+        e.preventDefault()
+        panStateRef.current = {
+          startX: e.clientX,
+          startScrollLeft: container.scrollLeft,
+        }
+        setIsPanning(true)
+        return
+      }
+
+      // Left-click pans only on empty canvas — not on interactive surfaces.
+      if (e.button === 0) {
+        const target = e.target as HTMLElement
+        const isInteractive = target.closest(
+          '[data-no-pan="true"], button, input, textarea, select, a',
+        )
+        if (isInteractive) return
+
+        panStateRef.current = {
+          startX: e.clientX,
+          startScrollLeft: container.scrollLeft,
+        }
+        setIsPanning(true)
+      }
+    },
+    [],
+  )
+
+  // While panning, track mouse on window and clean up on mouseup / blur.
+  useEffect(() => {
+    if (!isPanning) return
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const container = scrollContainerRef.current
+      const pan = panStateRef.current
+      if (!container || !pan) return
+      container.scrollLeft = pan.startScrollLeft - (e.clientX - pan.startX)
+    }
+
+    const stopPanning = () => {
+      setIsPanning(false)
+      panStateRef.current = null
+    }
+
+    window.addEventListener('mousemove', handleMouseMove)
+    window.addEventListener('mouseup', stopPanning)
+    window.addEventListener('blur', stopPanning)
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('mouseup', stopPanning)
+      window.removeEventListener('blur', stopPanning)
+    }
+  }, [isPanning])
 
   // Redirect to login when unauthenticated.
   useEffect(() => {
@@ -863,8 +929,16 @@ function BoardPage() {
           )}
 
           {/* Kanban canvas — the single horizontal scroll container, pinned
-              to the bottom edge of the viewport by the height chain above. */}
-          <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden">
+              to the bottom edge of the viewport by the height chain above.
+              Supports drag-to-pan: left-drag on empty canvas or middle-drag
+              anywhere scrolls horizontally. */}
+          <div
+            ref={scrollContainerRef}
+            onMouseDown={handlePanMouseDown}
+            className={`flex-1 min-h-0 overflow-x-auto overflow-y-hidden ${
+              isPanning ? 'cursor-grabbing select-none' : 'cursor-grab'
+            }`}
+          >
             <KanbanBoard
               columns={sortedColumns}
               cards={filteredCards}

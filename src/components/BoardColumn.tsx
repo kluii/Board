@@ -75,7 +75,7 @@ export function BoardColumn({
   } = useSortable({
     id: column.id,
     data: { type: 'column', column },
-    disabled: !canWrite,
+    disabled: !canWrite || editingTitle,
     animateLayoutChanges: (args) =>
       args.isSorting || args.wasDragging
         ? false
@@ -114,6 +114,7 @@ export function BoardColumn({
     <div
       ref={setNodeRef}
       style={style}
+      data-no-pan="true"
       className={`flex max-h-full w-[300px] shrink-0 flex-col rounded-xl border bg-[var(--color-surface-raised)] ${
         isDragging
           ? 'border-[var(--color-border-strong)] opacity-50'
@@ -123,9 +124,9 @@ export function BoardColumn({
       {/* Column header */}
       <div
         {...attributes}
-        {...listeners}
+        {...(!editingTitle && canWrite ? listeners : {})}
         className={`flex shrink-0 items-center justify-between px-3.5 py-3 ${
-          canWrite ? 'cursor-grab active:cursor-grabbing' : ''
+          canWrite && !editingTitle ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -136,12 +137,15 @@ export function BoardColumn({
               onChange={(e) => setTitleValue(e.target.value)}
               onBlur={handleTitleSubmit}
               onKeyDown={(e) => {
+                e.stopPropagation()
                 if (e.key === 'Enter') handleTitleSubmit()
                 if (e.key === 'Escape') {
                   setTitleValue(column.title)
                   setEditingTitle(false)
                 }
               }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
               autoFocus
               className="w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-2 py-1 text-sm font-semibold text-[var(--color-fg)] outline-none focus:border-[var(--color-fg-muted)]"
               onClick={(e) => e.stopPropagation()}
@@ -170,6 +174,8 @@ export function BoardColumn({
                 e.stopPropagation()
                 setMenuOpen((o) => !o)
               }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
               className="rounded-md p-1 text-[var(--color-muted)] hover:text-[var(--color-fg)] hover:bg-[var(--color-surface)] transition-colors"
               aria-label="Column menu"
             >
@@ -245,6 +251,7 @@ export function BoardColumn({
               value={composerValue}
               onChange={(e) => setComposerValue(e.target.value)}
               onKeyDown={(e) => {
+                e.stopPropagation()
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault()
                   handleQuickAdd()
@@ -254,6 +261,7 @@ export function BoardColumn({
                   setComposerOpen(false)
                 }
               }}
+              onPointerDown={(e) => e.stopPropagation()}
               placeholder="Card title…"
               autoFocus
               rows={2}
