@@ -171,6 +171,7 @@ export interface ApiKeyWithSecret extends ApiKeySummary {
 /** Discriminated union of all real-time board events. */
 export type BoardEventPayload =
   | { type: 'board.updated'; data: { board: BoardDTO } }
+  | { type: 'board.deleted'; data: { boardId: string } }
   | { type: 'column.created'; data: { column: ColumnDTO } }
   | { type: 'column.updated'; data: { column: ColumnDTO } }
   | { type: 'column.deleted'; data: { columnId: string } }

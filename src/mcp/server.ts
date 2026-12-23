@@ -29,6 +29,40 @@ const SERVER_INFO = {
 } as const
 
 /**
+ * Wrap an MCP tool callback so errors surface cleanly to the client.
+ * `ServiceError` messages are returned as tool error results; unexpected
+ * internal/DB errors are logged server-side and answered with a generic
+ * message — raw SQL/DB errors must never reach the MCP client.
+ */
+function safeToolHandler<Args>(
+  fn: (args: Args) => Promise<{
+    content: { type: 'text'; text: string }[]
+    isError?: boolean
+  }>,
+): (args: Args) => Promise<{
+  content: { type: 'text'; text: string }[]
+  isError?: boolean
+}> {
+  return async (args: Args) => {
+    try {
+      return await fn(args)
+    } catch (err) {
+      if (err instanceof ServiceError) {
+        return {
+          content: [{ type: 'text' as const, text: err.message }],
+          isError: true,
+        }
+      }
+      console.error('[mcp] Unexpected tool error:', err)
+      return {
+        content: [{ type: 'text' as const, text: 'Internal server error' }],
+        isError: true,
+      }
+    }
+  }
+}
+
+/**
  * Build a new MCP server instance with all tools registered.
  * Each HTTP request gets a fresh stateless server + transport pair.
  *
@@ -48,12 +82,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       description: 'List all boards the current user is a member of.',
       inputSchema: {},
     },
-    async () => {
+    safeToolHandler(async () => {
       const boards = await boardService.listBoardsForUser(user)
       return {
         content: [{ type: 'text', text: JSON.stringify({ boards }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -65,12 +99,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         boardId: z.string().describe('The board ID'),
       },
     },
-    async ({ boardId }) => {
+    safeToolHandler(async ({ boardId }) => {
       const board = await boardService.getBoardDetail(boardId, user)
       return {
         content: [{ type: 'text', text: JSON.stringify({ board }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -83,12 +117,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         description: z.string().optional().describe('Optional description'),
       },
     },
-    async ({ title, description }) => {
+    safeToolHandler(async ({ title, description }) => {
       const board = await boardService.createBoard(user, { title, description })
       return {
         content: [{ type: 'text', text: JSON.stringify({ board }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -105,7 +139,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .describe('New description (null clears it)'),
       },
     },
-    async ({ boardId, title, description }) => {
+    safeToolHandler(async ({ boardId, title, description }) => {
       const board = await boardService.updateBoard(boardId, user, {
         title,
         description,
@@ -113,7 +147,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       return {
         content: [{ type: 'text', text: JSON.stringify({ board }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -124,12 +158,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         boardId: z.string().describe('The board ID'),
       },
     },
-    async ({ boardId }) => {
+    safeToolHandler(async ({ boardId }) => {
       await boardService.deleteBoard(boardId, user)
       return {
         content: [{ type: 'text', text: JSON.stringify({ ok: true }) }],
       }
-    },
+    }),
   )
 
   // -------------------------------------------------------------------------
@@ -149,7 +183,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .describe('Optional fractional rank position'),
       },
     },
-    async ({ boardId, title, position }) => {
+    safeToolHandler(async ({ boardId, title, position }) => {
       const column = await columnService.createColumn(boardId, user, {
         title,
         position,
@@ -157,7 +191,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       return {
         content: [{ type: 'text', text: JSON.stringify({ column }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -171,7 +205,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         position: z.string().optional().describe('New fractional rank position'),
       },
     },
-    async ({ boardId, columnId, title, position }) => {
+    safeToolHandler(async ({ boardId, columnId, title, position }) => {
       const column = await columnService.updateColumn(boardId, columnId, user, {
         title,
         position,
@@ -179,7 +213,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       return {
         content: [{ type: 'text', text: JSON.stringify({ column }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -204,7 +238,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .describe('Explicit fractional rank position'),
       },
     },
-    async ({ boardId, columnId, beforeColumnId, afterColumnId, position }) => {
+    safeToolHandler(async ({ boardId, columnId, beforeColumnId, afterColumnId, position }) => {
       const column = await columnService.moveColumn(boardId, columnId, user, {
         beforeColumnId,
         afterColumnId,
@@ -213,7 +247,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       return {
         content: [{ type: 'text', text: JSON.stringify({ column }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -225,12 +259,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         columnId: z.string().describe('The column ID'),
       },
     },
-    async ({ boardId, columnId }) => {
+    safeToolHandler(async ({ boardId, columnId }) => {
       await columnService.deleteColumn(boardId, columnId, user)
       return {
         content: [{ type: 'text', text: JSON.stringify({ ok: true }) }],
       }
-    },
+    }),
   )
 
   // -------------------------------------------------------------------------
@@ -260,12 +294,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .describe('User IDs to assign (must be board members)'),
       },
     },
-    async (args) => {
+    safeToolHandler(async (args) => {
       const card = await cardService.createCard(args.boardId, user, args)
       return {
         content: [{ type: 'text', text: JSON.stringify({ card }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -293,12 +327,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .describe('Replace assignee associations'),
       },
     },
-    async ({ boardId, cardId, ...rest }) => {
+    safeToolHandler(async ({ boardId, cardId, ...rest }) => {
       const card = await cardService.updateCard(boardId, cardId, user, rest)
       return {
         content: [{ type: 'text', text: JSON.stringify({ card }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -324,7 +358,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .describe('Explicit fractional rank position'),
       },
     },
-    async ({ boardId, cardId, targetColumnId, beforeCardId, afterCardId, position }) => {
+    safeToolHandler(async ({ boardId, cardId, targetColumnId, beforeCardId, afterCardId, position }) => {
       const card = await cardService.moveCard(boardId, cardId, user, {
         targetColumnId,
         beforeCardId,
@@ -334,7 +368,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       return {
         content: [{ type: 'text', text: JSON.stringify({ card }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -346,12 +380,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         cardId: z.string().describe('The card ID'),
       },
     },
-    async ({ boardId, cardId }) => {
+    safeToolHandler(async ({ boardId, cardId }) => {
       await cardService.deleteCard(boardId, cardId, user)
       return {
         content: [{ type: 'text', text: JSON.stringify({ ok: true }) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -366,14 +400,14 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .describe('User IDs to assign (must be board members)'),
       },
     },
-    async ({ boardId, cardId, assigneeIds }) => {
+    safeToolHandler(async ({ boardId, cardId, assigneeIds }) => {
       const card = await cardService.assignCard(boardId, cardId, user, {
         assigneeIds,
       })
       return {
         content: [{ type: 'text', text: JSON.stringify({ card }, null, 2) }],
       }
-    },
+    }),
   )
 
   // -------------------------------------------------------------------------
@@ -393,12 +427,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .describe('Visual pattern (default: solid)'),
       },
     },
-    async ({ boardId, name, pattern }) => {
+    safeToolHandler(async ({ boardId, name, pattern }) => {
       const tag = await tagService.createTag(boardId, user, { name, pattern })
       return {
         content: [{ type: 'text', text: JSON.stringify({ tag }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -415,7 +449,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
           .describe('New visual pattern'),
       },
     },
-    async ({ boardId, tagId, name, pattern }) => {
+    safeToolHandler(async ({ boardId, tagId, name, pattern }) => {
       const tag = await tagService.updateTag(boardId, tagId, user, {
         name,
         pattern,
@@ -423,7 +457,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       return {
         content: [{ type: 'text', text: JSON.stringify({ tag }, null, 2) }],
       }
-    },
+    }),
   )
 
   server.registerTool(
@@ -435,12 +469,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         tagId: z.string().describe('The tag ID'),
       },
     },
-    async ({ boardId, tagId }) => {
+    safeToolHandler(async ({ boardId, tagId }) => {
       await tagService.deleteTag(boardId, tagId, user)
       return {
         content: [{ type: 'text', text: JSON.stringify({ ok: true }) }],
       }
-    },
+    }),
   )
 
   // -------------------------------------------------------------------------
@@ -455,12 +489,12 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         boardId: z.string().describe('The board ID'),
       },
     },
-    async ({ boardId }) => {
+    safeToolHandler(async ({ boardId }) => {
       const members = await boardService.listBoardMembers(boardId, user)
       return {
         content: [{ type: 'text', text: JSON.stringify({ members }, null, 2) }],
       }
-    },
+    }),
   )
 
   return server

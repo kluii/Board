@@ -1,6 +1,12 @@
-import { eq, and } from 'drizzle-orm'
+import { eq, and, inArray } from 'drizzle-orm'
 import { db } from '~/db'
-import { boardMembers, user as userTable } from '~/db/schema'
+import {
+  boardMembers,
+  boards,
+  cards,
+  cardAssignees,
+  user as userTable,
+} from '~/db/schema'
 import { publishBoardEvent } from '~/lib/events'
 import type { BoardMemberDTO, BoardRole, ResolvedUser } from '~/types/kanban'
 import { assertBoardExists, assertCanManage, getMembership } from './helpers'
@@ -12,6 +18,43 @@ import { badRequest, conflict, forbidden, notFound } from './errors'
  * All mutations require `canManageBoard` (owner or server admin).
  * The last remaining `owner` cannot be removed or demoted.
  */
+
+/** Transaction type handed to `db.transaction` callbacks. */
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/**
+ * Lock the parent `boards` row FOR UPDATE and re-verify the caller's
+ * owner role inside the transaction.
+ *
+ * Every member mutation takes this lock FIRST so two concurrent owner
+ * operations always lock in the same order (board row, then member rows)
+ * — preventing lock-order deadlocks between two owners. Re-verifying the
+ * role inside the transaction closes the TOCTOU window between the outer
+ * permission check and the mutation.
+ */
+async function lockBoardAndAssertOwner(
+  tx: Tx,
+  boardId: string,
+  user: ResolvedUser,
+): Promise<void> {
+  const boardRows = await tx
+    .select({ id: boards.id })
+    .from(boards)
+    .where(eq(boards.id, boardId))
+    .limit(1)
+    .for('update')
+  if (!boardRows[0]) throw notFound('Board not found')
+
+  if (user.role === 'admin') return
+  const rows = await tx
+    .select({ role: boardMembers.role })
+    .from(boardMembers)
+    .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, user.id)))
+    .limit(1)
+  if (rows[0]?.role !== 'owner') {
+    throw forbidden('Only board owners can perform this action')
+  }
+}
 
 /**
  * Add a member to a board by email address.
@@ -104,9 +147,11 @@ export async function updateMemberRole(
   }
 
   // Wrap the last-owner guard and the mutation in a single transaction.
-  // Owner rows are locked WITH FOR UPDATE so two concurrent requests cannot
-  // both read "2 owners" and then both demote, leaving the board with 0 owners.
+  // The parent board row is locked FOR UPDATE first (fixed lock order),
+  // then the caller's owner role is re-verified inside the transaction.
   const member = await db.transaction(async (tx) => {
+    await lockBoardAndAssertOwner(tx, boardId, user)
+
     const existingRows = await tx
       .select({
         role: boardMembers.role,
@@ -183,10 +228,12 @@ export async function removeMember(
   await assertBoardExists(boardId)
   await assertCanManage(boardId, user)
 
-  // Wrap the last-owner guard and the delete in a single transaction with
-  // FOR UPDATE locks so concurrent removals cannot leave the board with
-  // zero owners.
+  // Wrap the last-owner guard and the delete in a single transaction.
+  // The parent board row is locked FOR UPDATE first (fixed lock order),
+  // then the caller's owner role is re-verified inside the transaction.
   await db.transaction(async (tx) => {
+    await lockBoardAndAssertOwner(tx, boardId, user)
+
     const existingRows = await tx
       .select({ role: boardMembers.role })
       .from(boardMembers)
@@ -214,6 +261,20 @@ export async function removeMember(
       .delete(boardMembers)
       .where(
         and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, targetUserId)),
+      )
+
+    // Drop the removed user's card assignments on this board so stale
+    // assignee rows never reference a non-member.
+    await tx
+      .delete(cardAssignees)
+      .where(
+        and(
+          eq(cardAssignees.userId, targetUserId),
+          inArray(
+            cardAssignees.cardId,
+            tx.select({ id: cards.id }).from(cards).where(eq(cards.boardId, boardId)),
+          ),
+        ),
       )
   })
 

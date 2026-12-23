@@ -9,7 +9,13 @@ import {
   boardMembers,
 } from '~/db/schema'
 import { publishBoardEvent } from '~/lib/events'
-import { initialRank, rankAfter, rankBefore, rankBetween } from '~/lib/lexorank'
+import {
+  compareRanks,
+  initialRank,
+  isValidRank,
+  rankAfter,
+  rankBetween,
+} from '~/lib/lexorank'
 import type { CardDTO, ResolvedUser, TagDTO } from '~/types/kanban'
 import { assertBoardExists, assertCanWrite, getMembership } from './helpers'
 import { badRequest, notFound } from './errors'
@@ -131,6 +137,32 @@ async function getLastCardPosition(columnId: string): Promise<string | null> {
 }
 
 /**
+ * All card positions in a column, ASCII-sorted, excluding one card.
+ * Sorted in JS (not SQL) so ordering matches `compareRanks` exactly,
+ * regardless of the database collation.
+ */
+async function listCardPositions(
+  columnId: string,
+  excludeCardId?: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: cards.id, position: cards.position })
+    .from(cards)
+    .where(eq(cards.columnId, columnId))
+  return rows
+    .filter((r) => r.id !== excludeCardId)
+    .map((r) => r.position)
+    .sort(compareRanks)
+}
+
+/** Validate a caller-supplied position rank. Throws 400 when invalid. */
+function assertValidPosition(position: string | undefined): void {
+  if (position !== undefined && !isValidRank(position)) {
+    throw badRequest('Invalid position rank')
+  }
+}
+
+/**
  * Create a new card in a column.
  *
  * @param boardId - The board containing the column.
@@ -167,6 +199,7 @@ export async function createCard(
   const assigneeIds = input.assigneeIds ?? []
   await validateTagIds(boardId, tagIds)
   await validateAssigneeIds(boardId, assigneeIds)
+  assertValidPosition(input.position)
 
   let position = input.position
   if (!position) {
@@ -263,6 +296,7 @@ export async function updateCard(
   if (input.tagIds !== undefined) await validateTagIds(boardId, input.tagIds)
   if (input.assigneeIds !== undefined)
     await validateAssigneeIds(boardId, input.assigneeIds)
+  assertValidPosition(input.position)
 
   const updates: Partial<typeof cards.$inferInsert> = {
     updatedAt: new Date(),
@@ -377,6 +411,8 @@ export async function moveCard(
     throw badRequest('Cannot reference the card being moved')
   }
 
+  assertValidPosition(input.position)
+
   if (input.position) {
     newPosition = input.position
   } else if (input.beforeCardId) {
@@ -392,7 +428,14 @@ export async function moveCard(
       )
       .limit(1)
     if (!before[0]) throw notFound('Reference card not found')
-    newPosition = rankBefore(before[0].position)
+    // Bisect between the reference card and its preceding neighbor so the
+    // new rank stays dense; fall back to rankBefore at the very start.
+    const positions = await listCardPositions(input.targetColumnId, cardId)
+    const prev =
+      positions
+        .filter((p) => compareRanks(p, before[0].position) < 0)
+        .pop() ?? null
+    newPosition = rankBetween(prev, before[0].position)
   } else if (input.afterCardId) {
     const after = await db
       .select({ position: cards.position })
@@ -406,7 +449,12 @@ export async function moveCard(
       )
       .limit(1)
     if (!after[0]) throw notFound('Reference card not found')
-    newPosition = rankAfter(after[0].position)
+    // Bisect between the reference card and its following neighbor; fall
+    // back to rankAfter at the very end.
+    const positions = await listCardPositions(input.targetColumnId, cardId)
+    const next =
+      positions.find((p) => compareRanks(p, after[0].position) > 0) ?? null
+    newPosition = rankBetween(after[0].position, next)
   } else {
     // Default: append to end of target column.
     const last = await getLastCardPosition(input.targetColumnId)

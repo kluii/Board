@@ -78,7 +78,18 @@ async function resolveStaticFile(pathname) {
 
 /** Build a Fetch API Request from a Node request. */
 function toFetchRequest(req, signal) {
-  const url = `http://${req.headers.host ?? `${HOST}:${PORT}`}${req.url ?? '/'}`
+  // Respect the first X-Forwarded-Proto value so TLS-terminating reverse
+  // proxies (e.g. Pangolin) yield correct absolute URLs for the app
+  // (auth callbacks, cookie secure flags, canonical links).
+  const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase()
+  const protocol =
+    forwardedProto === 'https' || forwardedProto === 'http'
+      ? forwardedProto
+      : 'http'
+  const url = `${protocol}://${req.headers.host ?? `${HOST}:${PORT}`}${req.url ?? '/'}`
   const method = req.method ?? 'GET'
   const headers = new Headers()
   for (const [key, value] of Object.entries(req.headers)) {
@@ -148,9 +159,13 @@ const server = createServer(async (req, res) => {
         const stream = createReadStream(filePath)
         stream.on('error', (err) => {
           console.error('[serve] Static file stream error:', err)
-          if (!res.headersSent) {
-            res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
+          if (res.headersSent) {
+            // Status/headers are already on the wire (possibly mid-binary
+            // or mid-CSS stream) — writing JSON now would corrupt it.
+            res.destroy()
+            return
           }
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
           res.end(JSON.stringify({ error: 'Internal server error' }))
         })
         stream.pipe(res)

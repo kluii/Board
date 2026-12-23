@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { revokeUserApiKey } from '~/services/api-key.service'
-import { errorResponse, requireUser } from './-helpers'
+import { errorResponse, requireSessionUser } from './-helpers'
 
 /**
  * `/api/keys/$keyId` — revoke a specific API key.
@@ -11,7 +11,7 @@ export const Route = createFileRoute('/api/keys/$keyId')({
   server: {
     handlers: {
       DELETE: async ({ request, params }) => {
-        const auth = await requireUser(request)
+        const auth = await requireSessionUser(request)
         if ('response' in auth) return auth.response
         try {
           await revokeUserApiKey(auth.user, params.keyId)

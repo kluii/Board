@@ -8,6 +8,7 @@ import postgres from 'postgres'
 import { db } from '~/db'
 import * as schema from '~/db/schema'
 import { assertPassword } from '~/lib/password'
+import { validateAvatarDataUrl } from '~/lib/avatar-upload'
 
 /**
  * Runtime feature flags read from the environment.
@@ -146,6 +147,15 @@ async function withSignupLock<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * Check whether a request pathname targets the email signup endpoint.
+ * Trailing slashes are normalized first so `/api/auth/sign-up/email/`
+ * cannot bypass the signup serialization lock.
+ */
+export function isEmailSignupPath(pathname: string): boolean {
+  return pathname.replace(/\/+$/, '').endsWith('/sign-up/email')
+}
+
 // ---------------------------------------------------------------------------
 // Password policy middleware
 // ---------------------------------------------------------------------------
@@ -263,12 +273,40 @@ export const auth = betterAuth({
             })
           }
 
-          return {
-            data: {
-              ...user,
-              role: existing === 0 ? 'admin' : 'user',
-            },
+          const data = {
+            ...user,
+            role: existing === 0 ? 'admin' : 'user',
           }
+
+          // Signup cannot bypass PFP validation: an invalid `image` (bad
+          // data URL, SVG, oversized payload) is stripped rather than
+          // stored, so the account is still created with a clean avatar.
+          if (user.image) {
+            const avatar = validateAvatarDataUrl(user.image)
+            if (!avatar.valid) {
+              data.image = null
+            }
+          }
+
+          return { data }
+        },
+      },
+      update: {
+        /**
+         * Before a user row is updated: reject any `image` that fails PFP
+         * validation with a 400, so `/api/auth/update-user` cannot store
+         * arbitrary URLs, SVG, or oversized payloads as the avatar.
+         */
+        before: async (user) => {
+          if (user.image) {
+            const avatar = validateAvatarDataUrl(user.image)
+            if (!avatar.valid) {
+              throw new APIError('BAD_REQUEST', {
+                message: avatar.error ?? 'Invalid avatar image',
+              })
+            }
+          }
+          return { data: user }
         },
       },
     },

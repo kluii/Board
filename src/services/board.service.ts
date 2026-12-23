@@ -428,6 +428,13 @@ export async function deleteBoard(
   await assertCanManage(boardId, user)
 
   await db.delete(boards).where(eq(boards.id, boardId))
+
+  // Notify subscribers so open SSE streams close instead of leaking.
+  await publishBoardEvent(boardId, {
+    type: 'board.deleted',
+    at: new Date().toISOString(),
+    data: { boardId },
+  })
 }
 
 /**

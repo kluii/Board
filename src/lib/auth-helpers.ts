@@ -25,10 +25,10 @@ import type { ResolvedUser } from '~/types/kanban'
 export async function resolveRequestUser(
   request: Request,
 ): Promise<ResolvedUser | null> {
-  // 1. Bearer API key
+  // 1. Bearer API key (scheme matched case-insensitively per RFC 7235)
   const authHeader = request.headers.get('authorization')
-  if (authHeader?.startsWith('Bearer ')) {
-    const key = authHeader.slice('Bearer '.length).trim()
+  if (authHeader && /^bearer\s+/i.test(authHeader)) {
+    const key = authHeader.replace(/^bearer\s+/i, '').trim()
     if (key) {
       // A Bearer header was explicitly presented. If it is invalid or
       // verification fails, reject immediately — do NOT fall back to the

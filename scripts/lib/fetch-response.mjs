@@ -55,6 +55,10 @@ export async function sendFetchResponse(res, response, requestSignal) {
     // Client disconnected mid-stream.
   } finally {
     res.off('close', onClose)
+    // Always cancel the reader — including when the loop broke early on
+    // `requestSignal.aborted` — so the upstream stream (e.g. an SSE
+    // subscription) is torn down instead of leaking.
+    reader.cancel().catch(() => {})
     res.end()
   }
 }

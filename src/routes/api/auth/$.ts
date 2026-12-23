@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { auth, withSignupLock } from '~/lib/auth'
+import { auth, isEmailSignupPath, withSignupLock } from '~/lib/auth'
 
 /**
  * Catch-all handler forwarding all `/api/auth/*` requests to Better Auth.
@@ -16,7 +16,7 @@ export const Route = createFileRoute('/api/auth/$')({
     handlers: {
       GET: ({ request }) => auth.handler(request),
       POST: ({ request }) =>
-        new URL(request.url).pathname.endsWith('/sign-up/email')
+        isEmailSignupPath(new URL(request.url).pathname)
           ? withSignupLock(() => auth.handler(request))
           : auth.handler(request),
       PUT: ({ request }) => auth.handler(request),

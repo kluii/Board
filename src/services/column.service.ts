@@ -2,7 +2,13 @@ import { eq, and, desc } from 'drizzle-orm'
 import { db } from '~/db'
 import { columns } from '~/db/schema'
 import { publishBoardEvent } from '~/lib/events'
-import { initialRank, rankAfter, rankBefore } from '~/lib/lexorank'
+import {
+  compareRanks,
+  initialRank,
+  isValidRank,
+  rankAfter,
+  rankBetween,
+} from '~/lib/lexorank'
 import type { ColumnDTO, ResolvedUser } from '~/types/kanban'
 import { assertBoardExists, assertCanWrite } from './helpers'
 import { badRequest, notFound } from './errors'
@@ -37,6 +43,32 @@ async function getLastPosition(boardId: string): Promise<string | null> {
 }
 
 /**
+ * All column positions on a board, ASCII-sorted, excluding one column.
+ * Sorted in JS (not SQL) so ordering matches `compareRanks` exactly,
+ * regardless of the database collation.
+ */
+async function listColumnPositions(
+  boardId: string,
+  excludeColumnId?: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ id: columns.id, position: columns.position })
+    .from(columns)
+    .where(eq(columns.boardId, boardId))
+  return rows
+    .filter((r) => r.id !== excludeColumnId)
+    .map((r) => r.position)
+    .sort(compareRanks)
+}
+
+/** Validate a caller-supplied position rank. Throws 400 when invalid. */
+function assertValidPosition(position: string | undefined): void {
+  if (position !== undefined && !isValidRank(position)) {
+    throw badRequest('Invalid position rank')
+  }
+}
+
+/**
  * Create a new column on a board.
  *
  * @param boardId - The board to add the column to.
@@ -53,6 +85,7 @@ export async function createColumn(
   await assertCanWrite(boardId, user)
 
   if (!input.title?.trim()) throw badRequest('Column title is required')
+  assertValidPosition(input.position)
 
   let position = input.position
   if (!position) {
@@ -115,6 +148,7 @@ export async function updateColumn(
     if (!input.title.trim()) throw badRequest('Column title cannot be empty')
     updates.title = input.title.trim()
   }
+  assertValidPosition(input.position)
   if (input.position !== undefined) {
     updates.position = input.position
   }
@@ -169,6 +203,8 @@ export async function moveColumn(
     throw badRequest('Cannot reference the column being moved')
   }
 
+  assertValidPosition(input.position)
+
   let newPosition: string
 
   if (input.position) {
@@ -182,7 +218,14 @@ export async function moveColumn(
       )
       .limit(1)
     if (!before[0]) throw notFound('Target column not found')
-    newPosition = rankBefore(before[0].position)
+    // Bisect between the reference column and its preceding neighbor so
+    // the new rank stays dense; rankBetween(null, x) covers the start.
+    const positions = await listColumnPositions(boardId, columnId)
+    const prev =
+      positions
+        .filter((p) => compareRanks(p, before[0].position) < 0)
+        .pop() ?? null
+    newPosition = rankBetween(prev, before[0].position)
   } else if (input.afterColumnId) {
     const after = await db
       .select({ position: columns.position })
@@ -192,7 +235,12 @@ export async function moveColumn(
       )
       .limit(1)
     if (!after[0]) throw notFound('Target column not found')
-    newPosition = rankAfter(after[0].position)
+    // Bisect between the reference column and its following neighbor;
+    // rankBetween(x, null) covers the end.
+    const positions = await listColumnPositions(boardId, columnId)
+    const next =
+      positions.find((p) => compareRanks(p, after[0].position) > 0) ?? null
+    newPosition = rankBetween(after[0].position, next)
   } else {
     // Default: move to end.
     const last = await getLastPosition(boardId)
