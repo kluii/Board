@@ -66,7 +66,11 @@ vi.mock('@better-auth/api-key', () => ({
   apiKey: vi.fn(() => ({})),
 }))
 
-import { withSignupLock, SIGNUP_ADVISORY_LOCK_ID } from '~/lib/auth'
+import {
+  isEmailSignupPath,
+  withSignupLock,
+  SIGNUP_ADVISORY_LOCK_ID,
+} from '~/lib/auth'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -185,5 +189,23 @@ describe('withSignupLock', () => {
     await withSignupLock(async () => {})
     expect(callsContaining('pg_advisory_lock').length).toBe(1)
     expect(callsContaining('pg_advisory_unlock').length).toBe(1)
+  })
+})
+
+describe('isEmailSignupPath', () => {
+  it('matches the plain signup path', () => {
+    expect(isEmailSignupPath('/api/auth/sign-up/email')).toBe(true)
+  })
+
+  it('matches with trailing slashes (lock cannot be bypassed)', () => {
+    expect(isEmailSignupPath('/api/auth/sign-up/email/')).toBe(true)
+    expect(isEmailSignupPath('/api/auth/sign-up/email///')).toBe(true)
+  })
+
+  it('rejects other auth paths', () => {
+    expect(isEmailSignupPath('/api/auth/sign-in/email')).toBe(false)
+    expect(isEmailSignupPath('/api/auth/sign-up/email/extra')).toBe(false)
+    expect(isEmailSignupPath('/api/auth/session')).toBe(false)
+    expect(isEmailSignupPath('/')).toBe(false)
   })
 })

@@ -9,6 +9,7 @@ vi.mock('~/lib/auth-helpers', () => ({
 import { resolveRequestUser } from '~/lib/auth-helpers'
 import {
   requireUser,
+  requireSessionUser,
   parseBody,
   errorResponse,
 } from '~/routes/api/-helpers'
@@ -47,6 +48,46 @@ describe('requireUser', () => {
       const body = await result.response.json()
       expect(body.error).toBe('Authentication required')
     }
+  })
+})
+
+describe('requireSessionUser', () => {
+  it('rejects Bearer API keys with 403 without resolving a user', async () => {
+    const req = new Request('http://localhost/api/keys', {
+      headers: { Authorization: 'Bearer klui_secret' },
+    })
+    const result = await requireSessionUser(req)
+    expect('response' in result).toBe(true)
+    if ('response' in result) {
+      expect(result.response.status).toBe(403)
+    }
+    expect(mockResolve).not.toHaveBeenCalled()
+  })
+
+  it('matches the Bearer scheme case-insensitively', async () => {
+    for (const scheme of ['bearer klui_x', 'BEARER klui_x', 'Bearer   klui_x']) {
+      const req = new Request('http://localhost/api/keys', {
+        headers: { Authorization: scheme },
+      })
+      const result = await requireSessionUser(req)
+      expect('response' in result).toBe(true)
+      if ('response' in result) expect(result.response.status).toBe(403)
+    }
+    expect(mockResolve).not.toHaveBeenCalled()
+  })
+
+  it('allows session-cookie requests through to requireUser', async () => {
+    mockResolve.mockResolvedValue(testUser)
+    const result = await requireSessionUser(new Request('http://localhost/api/keys'))
+    expect('user' in result).toBe(true)
+    if ('user' in result) expect(result.user.id).toBe('user-1')
+  })
+
+  it('returns 401 when unauthenticated and no Bearer header', async () => {
+    mockResolve.mockResolvedValue(null)
+    const result = await requireSessionUser(new Request('http://localhost/api/keys'))
+    expect('response' in result).toBe(true)
+    if ('response' in result) expect(result.response.status).toBe(401)
   })
 })
 
