@@ -114,6 +114,7 @@ export function BoardColumn({
     <div
       ref={setNodeRef}
       style={style}
+      data-no-pan="true"
       className={`flex max-h-full w-[300px] shrink-0 flex-col rounded-xl border bg-[var(--color-surface-raised)] ${
         isDragging
           ? 'border-[var(--color-border-strong)] opacity-50'

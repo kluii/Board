@@ -393,7 +393,7 @@ export function KanbanBoard({
 
         {/* Add column composer */}
         {canWrite && (
-          <div className="w-[300px] shrink-0">
+          <div className="w-[300px] shrink-0" data-no-pan="true">
             {addColumnOpen ? (
               <div className="rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-3">
                 <input

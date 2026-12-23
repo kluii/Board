@@ -207,6 +207,13 @@ body {
   margin: 1em 0;
 }
 
+/* Drag-to-pan: interactive surfaces opt out of the scroll container's
+   grab cursor. Children with their own cursor (column headers, cards)
+   keep it — cursor is only inherited when not set directly. */
+[data-no-pan='true'] {
+  cursor: auto;
+}
+
 /* Toast slide-in animation */
 @keyframes toast-slide-in {
   from {
