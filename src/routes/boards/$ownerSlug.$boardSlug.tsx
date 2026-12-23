@@ -615,17 +615,17 @@ function BoardPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--color-bg)]">
+    <div className="flex h-screen flex-col overflow-hidden bg-[var(--color-bg)]">
       <Navbar
         user={me ?? null}
         breadcrumb={[{ label: board.title }]}
       />
 
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Main column: header + canvas */}
-        <div className="flex flex-1 flex-col min-w-0">
+        <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden">
           {/* Board header */}
-          <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
+          <div className="shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
             <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-4">
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div className="flex items-center gap-4 min-w-0">
@@ -840,7 +840,7 @@ function BoardPage() {
 
           {/* Filter status banner */}
           {isFiltered && (
-            <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
+            <div className="shrink-0 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
               <div className="mx-auto flex max-w-screen-2xl items-center justify-between px-4 sm:px-6 py-2">
                 <p className="text-xs text-[var(--color-muted)]">
                   Showing {filteredCards.length} of {cards.length} cards
@@ -856,32 +856,31 @@ function BoardPage() {
             </div>
           )}
 
-          {/* Kanban canvas */}
-          <div className="flex-1 overflow-x-auto">
-            <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-6">
-              <KanbanBoard
-                columns={sortedColumns}
-                cards={filteredCards}
-                tags={tags}
-                members={memberSummaries}
-                canWrite={perms.canWrite && !isFiltered}
-                canManage={perms.canManageBoard}
-                onCardClick={(card) => setSelectedCardId(card.id)}
-                onColumnRename={(columnId, title) =>
-                  updateColumnMutation.mutate({ columnId, patch: { title } })
-                }
-                onColumnDelete={(columnId) =>
-                  deleteColumnMutation.mutate(columnId)
-                }
-                onCardQuickAdd={(columnId, title) =>
-                  createCardMutation.mutate({ columnId, title })
-                }
-                onCardMove={handleCardMove}
-                onColumnMove={handleColumnMove}
-                onAddColumn={(title) => createColumnMutation.mutate(title)}
-                onDraggingChange={handleDraggingChange}
-              />
-            </div>
+          {/* Kanban canvas — the single horizontal scroll container, pinned
+              to the bottom edge of the viewport by the height chain above. */}
+          <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden">
+            <KanbanBoard
+              columns={sortedColumns}
+              cards={filteredCards}
+              tags={tags}
+              members={memberSummaries}
+              canWrite={perms.canWrite && !isFiltered}
+              canManage={perms.canManageBoard}
+              onCardClick={(card) => setSelectedCardId(card.id)}
+              onColumnRename={(columnId, title) =>
+                updateColumnMutation.mutate({ columnId, patch: { title } })
+              }
+              onColumnDelete={(columnId) =>
+                deleteColumnMutation.mutate(columnId)
+              }
+              onCardQuickAdd={(columnId, title) =>
+                createCardMutation.mutate({ columnId, title })
+              }
+              onCardMove={handleCardMove}
+              onColumnMove={handleColumnMove}
+              onAddColumn={(title) => createColumnMutation.mutate(title)}
+              onDraggingChange={handleDraggingChange}
+            />
           </div>
         </div>
 

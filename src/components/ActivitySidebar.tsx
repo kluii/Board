@@ -96,7 +96,7 @@ export function ActivitySidebar({ boardId, open, onClose }: ActivitySidebarProps
         onClick={onClose}
         aria-hidden="true"
       />
-      <aside className="fixed inset-y-0 right-0 z-40 flex w-80 flex-col border-l border-[var(--color-border)] bg-[var(--color-surface)] lg:static lg:z-auto lg:w-96">
+      <aside className="fixed inset-y-0 right-0 z-40 flex w-80 shrink-0 flex-col border-l border-[var(--color-border)] bg-[var(--color-surface)] lg:static lg:z-auto lg:h-full lg:w-96">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--color-border)] px-4 py-3">
           <h2 className="text-sm font-semibold text-[var(--color-fg)]">

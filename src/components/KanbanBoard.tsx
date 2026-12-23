@@ -333,7 +333,11 @@ export function KanbanBoard({
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div className="flex gap-4 overflow-x-auto pb-4 items-start">
+      {/* Inner row of columns. The parent owns horizontal scrolling; this
+          row sizes to its content (w-max) so end padding survives scroll,
+          and fills the canvas height (h-full) so columns can cap at
+          max-h-full and scroll their card lists vertically. */}
+      <div className="flex h-full w-max min-w-full items-start gap-4 px-4 sm:px-6 py-4">
         <SortableContext
           items={sortedColumns.map((c) => c.id)}
           strategy={horizontalListSortingStrategy}

@@ -52,7 +52,7 @@ export function Navbar({ user, breadcrumb }: NavbarProps) {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--color-border)] bg-[var(--color-bg)]/80 backdrop-blur-md">
+    <header className="sticky top-0 z-40 shrink-0 border-b border-[var(--color-border)] bg-[var(--color-bg)]/80 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-screen-2xl items-center justify-between px-4 sm:px-6">
         {/* Left: logo + breadcrumb */}
         <div className="flex items-center gap-3 min-w-0">

@@ -114,7 +114,7 @@ export function BoardColumn({
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex w-[300px] shrink-0 flex-col rounded-xl border bg-[var(--color-surface-raised)] ${
+      className={`flex max-h-full w-[300px] shrink-0 flex-col rounded-xl border bg-[var(--color-surface-raised)] ${
         isDragging
           ? 'border-[var(--color-border-strong)] opacity-50'
           : 'border-[var(--color-border)]'
@@ -124,7 +124,7 @@ export function BoardColumn({
       <div
         {...attributes}
         {...listeners}
-        className={`flex items-center justify-between px-3.5 py-3 ${
+        className={`flex shrink-0 items-center justify-between px-3.5 py-3 ${
           canWrite ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
       >
@@ -217,7 +217,7 @@ export function BoardColumn({
         items={sortedCards.map((c) => c.id)}
         strategy={verticalListSortingStrategy}
       >
-        <div className="flex-1 space-y-2 overflow-y-auto px-2.5 pb-2 min-h-[60px] max-h-[calc(100vh-280px)]">
+        <div className="flex-1 min-h-[60px] space-y-2 overflow-y-auto px-2.5 pb-2">
           {sortedCards.map((card) => (
             <BoardCard
               key={card.id}
@@ -238,7 +238,7 @@ export function BoardColumn({
       </SortableContext>
 
       {/* Quick add composer */}
-      <div className="px-2.5 pb-2.5">
+      <div className="shrink-0 px-2.5 pb-2.5">
         {composerOpen ? (
           <div className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-2">
             <textarea

@@ -77,6 +77,46 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
+ * Ultra-discreet minimal scrollbars: 6px, transparent track, subtle thumb.
+ * Standard properties for Firefox, ::-webkit-* for WebKit/Blink.
+ * ------------------------------------------------------------------------- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(0 0 0 / 0.12) transparent;
+}
+
+.dark * {
+  scrollbar-color: rgb(255 255 255 / 0.12) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgb(0 0 0 / 0.12);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(0 0 0 / 0.24);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgb(255 255 255 / 0.24);
+}
+
+/* ---------------------------------------------------------------------------
  * Markdown prose (react-markdown output in card descriptions)
  * ------------------------------------------------------------------------- */
 
