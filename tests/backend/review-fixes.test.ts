@@ -130,19 +130,19 @@ describe('errorResponse sanitization', () => {
 // ---------------------------------------------------------------------------
 
 describe('resolveRequestUser bearer fallback guard', () => {
+  const mockVerify = vi.mocked(auth.api.verifyApiKey)
+  const mockSession = vi.mocked(auth.api.getSession)
+
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
   it('returns null when Bearer key is invalid — does NOT fall back to session cookie', async () => {
-    const mockVerify = auth.api.verifyApiKey as ReturnType<typeof vi.fn>
-    const mockSession = auth.api.getSession as ReturnType<typeof vi.fn>
-
-    mockVerify.mockResolvedValue({ valid: false, key: null })
+    mockVerify.mockResolvedValue({ valid: false, key: null } as never)
     // Session would succeed if we incorrectly fell through to it.
     mockSession.mockResolvedValue({
       user: { id: 'victim', name: 'Victim', email: 'v@v.com', role: 'admin' },
-    })
+    } as never)
 
     const request = new Request('http://localhost/api/boards', {
       headers: { Authorization: 'Bearer invalid-key-12345' },
@@ -155,13 +155,10 @@ describe('resolveRequestUser bearer fallback guard', () => {
   })
 
   it('returns null when verifyApiKey throws — does NOT fall back to session', async () => {
-    const mockVerify = auth.api.verifyApiKey as ReturnType<typeof vi.fn>
-    const mockSession = auth.api.getSession as ReturnType<typeof vi.fn>
-
     mockVerify.mockRejectedValue(new Error('DB connection reset'))
     mockSession.mockResolvedValue({
       user: { id: 'victim', name: 'Victim', email: 'v@v.com', role: 'admin' },
-    })
+    } as never)
 
     const request = new Request('http://localhost/api/boards', {
       headers: { Authorization: 'Bearer some-key' },
@@ -173,16 +170,13 @@ describe('resolveRequestUser bearer fallback guard', () => {
   })
 
   it('returns null when Bearer key is valid but referenceId has no matching user', async () => {
-    const mockVerify = auth.api.verifyApiKey as ReturnType<typeof vi.fn>
-    const mockSession = auth.api.getSession as ReturnType<typeof vi.fn>
-
     mockVerify.mockResolvedValue({
       valid: true,
       key: { referenceId: 'deleted-user-id' },
-    })
+    } as never)
     mockSession.mockResolvedValue({
       user: { id: 'victim', name: 'Victim', email: 'v@v.com', role: 'admin' },
-    })
+    } as never)
 
     const request = new Request('http://localhost/api/boards', {
       headers: { Authorization: 'Bearer valid-but-orphaned' },
@@ -194,7 +188,6 @@ describe('resolveRequestUser bearer fallback guard', () => {
   })
 
   it('falls back to session cookie when NO Authorization header is present', async () => {
-    const mockSession = auth.api.getSession as ReturnType<typeof vi.fn>
     mockSession.mockResolvedValue({
       user: {
         id: 'user-1',
@@ -203,7 +196,7 @@ describe('resolveRequestUser bearer fallback guard', () => {
         role: 'user',
         avatarSeed: null,
       },
-    })
+    } as never)
 
     const request = new Request('http://localhost/api/boards')
     const result = await resolveRequestUser(request)
