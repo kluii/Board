@@ -8,8 +8,6 @@ dist/
 .env.local
 .env.*.local
 *.log
-drizzle/*.sql
-drizzle/meta/
 !.env.example
 .DS_Store
 coverage/
