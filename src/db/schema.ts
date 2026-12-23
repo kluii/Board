@@ -32,6 +32,7 @@ export const user = pgTable('user', {
     .notNull()
     .default('user'),
   avatarSeed: text('avatar_seed'),
+  slug: text('slug'),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -174,6 +175,7 @@ export const boards = pgTable(
     id: text('id').primaryKey(),
     title: text('title').notNull(),
     description: text('description'),
+    slug: text('slug'),
     createdBy: text('created_by')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),

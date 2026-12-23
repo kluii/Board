@@ -24,6 +24,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBoardsBoardIdRouteImport } from './routes/api/boards.$boardId'
 import { Route as ApiKeysKeyIdRouteImport } from './routes/api/keys.$keyId'
 import { Route as ApiMeAvatarRouteImport } from './routes/api/me.avatar'
+import { Route as BoardsOwnerSlugBoardSlugRouteImport } from './routes/boards/$ownerSlug.$boardSlug'
 import { Route as ApiBoardsBoardIdCardsRouteImport } from './routes/api/boards.$boardId.cards'
 import { Route as ApiBoardsBoardIdColumnsRouteImport } from './routes/api/boards.$boardId.columns'
 import { Route as ApiBoardsBoardIdEventsRouteImport } from './routes/api/boards.$boardId.events'
@@ -33,6 +34,7 @@ import { Route as ApiBoardsBoardIdCardsCardIdRouteImport } from './routes/api/bo
 import { Route as ApiBoardsBoardIdColumnsColumnIdRouteImport } from './routes/api/boards.$boardId.columns.$columnId'
 import { Route as ApiBoardsBoardIdMembersUserIdRouteImport } from './routes/api/boards.$boardId.members.$userId'
 import { Route as ApiBoardsBoardIdTagsTagIdRouteImport } from './routes/api/boards.$boardId.tags.$tagId'
+import { Route as ApiBoardsBySlugOwnerSlugBoardSlugRouteImport } from './routes/api/boards.by-slug.$ownerSlug.$boardSlug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -109,6 +111,12 @@ const ApiMeAvatarRoute = ApiMeAvatarRouteImport.update({
   path: '/avatar',
   getParentRoute: () => ApiMeRoute,
 } as any)
+const BoardsOwnerSlugBoardSlugRoute =
+  BoardsOwnerSlugBoardSlugRouteImport.update({
+    id: '/boards/$ownerSlug/$boardSlug',
+    path: '/boards/$ownerSlug/$boardSlug',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiBoardsBoardIdCardsRoute = ApiBoardsBoardIdCardsRouteImport.update({
   id: '/cards',
   path: '/cards',
@@ -158,6 +166,12 @@ const ApiBoardsBoardIdTagsTagIdRoute =
     path: '/$tagId',
     getParentRoute: () => ApiBoardsBoardIdTagsRoute,
   } as any)
+const ApiBoardsBySlugOwnerSlugBoardSlugRoute =
+  ApiBoardsBySlugOwnerSlugBoardSlugRouteImport.update({
+    id: '/by-slug/$ownerSlug/$boardSlug',
+    path: '/by-slug/$ownerSlug/$boardSlug',
+    getParentRoute: () => ApiBoardsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -175,6 +189,7 @@ export interface FileRoutesByFullPath {
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
   '/api/me/avatar': typeof ApiMeAvatarRoute
+  '/boards/$ownerSlug/$boardSlug': typeof BoardsOwnerSlugBoardSlugRoute
   '/api/boards/$boardId/cards': typeof ApiBoardsBoardIdCardsRouteWithChildren
   '/api/boards/$boardId/columns': typeof ApiBoardsBoardIdColumnsRouteWithChildren
   '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
@@ -184,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/api/boards/$boardId/columns/$columnId': typeof ApiBoardsBoardIdColumnsColumnIdRoute
   '/api/boards/$boardId/members/$userId': typeof ApiBoardsBoardIdMembersUserIdRoute
   '/api/boards/$boardId/tags/$tagId': typeof ApiBoardsBoardIdTagsTagIdRoute
+  '/api/boards/by-slug/$ownerSlug/$boardSlug': typeof ApiBoardsBySlugOwnerSlugBoardSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -201,6 +217,7 @@ export interface FileRoutesByTo {
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
   '/api/me/avatar': typeof ApiMeAvatarRoute
+  '/boards/$ownerSlug/$boardSlug': typeof BoardsOwnerSlugBoardSlugRoute
   '/api/boards/$boardId/cards': typeof ApiBoardsBoardIdCardsRouteWithChildren
   '/api/boards/$boardId/columns': typeof ApiBoardsBoardIdColumnsRouteWithChildren
   '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
@@ -210,6 +227,7 @@ export interface FileRoutesByTo {
   '/api/boards/$boardId/columns/$columnId': typeof ApiBoardsBoardIdColumnsColumnIdRoute
   '/api/boards/$boardId/members/$userId': typeof ApiBoardsBoardIdMembersUserIdRoute
   '/api/boards/$boardId/tags/$tagId': typeof ApiBoardsBoardIdTagsTagIdRoute
+  '/api/boards/by-slug/$ownerSlug/$boardSlug': typeof ApiBoardsBySlugOwnerSlugBoardSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -228,6 +246,7 @@ export interface FileRoutesById {
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
   '/api/me/avatar': typeof ApiMeAvatarRoute
+  '/boards/$ownerSlug/$boardSlug': typeof BoardsOwnerSlugBoardSlugRoute
   '/api/boards/$boardId/cards': typeof ApiBoardsBoardIdCardsRouteWithChildren
   '/api/boards/$boardId/columns': typeof ApiBoardsBoardIdColumnsRouteWithChildren
   '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
@@ -237,6 +256,7 @@ export interface FileRoutesById {
   '/api/boards/$boardId/columns/$columnId': typeof ApiBoardsBoardIdColumnsColumnIdRoute
   '/api/boards/$boardId/members/$userId': typeof ApiBoardsBoardIdMembersUserIdRoute
   '/api/boards/$boardId/tags/$tagId': typeof ApiBoardsBoardIdTagsTagIdRoute
+  '/api/boards/by-slug/$ownerSlug/$boardSlug': typeof ApiBoardsBySlugOwnerSlugBoardSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -256,6 +276,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId'
     | '/api/keys/$keyId'
     | '/api/me/avatar'
+    | '/boards/$ownerSlug/$boardSlug'
     | '/api/boards/$boardId/cards'
     | '/api/boards/$boardId/columns'
     | '/api/boards/$boardId/events'
@@ -265,6 +286,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId/columns/$columnId'
     | '/api/boards/$boardId/members/$userId'
     | '/api/boards/$boardId/tags/$tagId'
+    | '/api/boards/by-slug/$ownerSlug/$boardSlug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -282,6 +304,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId'
     | '/api/keys/$keyId'
     | '/api/me/avatar'
+    | '/boards/$ownerSlug/$boardSlug'
     | '/api/boards/$boardId/cards'
     | '/api/boards/$boardId/columns'
     | '/api/boards/$boardId/events'
@@ -291,6 +314,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId/columns/$columnId'
     | '/api/boards/$boardId/members/$userId'
     | '/api/boards/$boardId/tags/$tagId'
+    | '/api/boards/by-slug/$ownerSlug/$boardSlug'
   id:
     | '__root__'
     | '/'
@@ -308,6 +332,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId'
     | '/api/keys/$keyId'
     | '/api/me/avatar'
+    | '/boards/$ownerSlug/$boardSlug'
     | '/api/boards/$boardId/cards'
     | '/api/boards/$boardId/columns'
     | '/api/boards/$boardId/events'
@@ -317,6 +342,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId/columns/$columnId'
     | '/api/boards/$boardId/members/$userId'
     | '/api/boards/$boardId/tags/$tagId'
+    | '/api/boards/by-slug/$ownerSlug/$boardSlug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -332,6 +358,7 @@ export interface RootRouteChildren {
   ApiMeRoute: typeof ApiMeRouteWithChildren
   BoardsBoardIdRoute: typeof BoardsBoardIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  BoardsOwnerSlugBoardSlugRoute: typeof BoardsOwnerSlugBoardSlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -441,6 +468,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMeAvatarRouteImport
       parentRoute: typeof ApiMeRoute
     }
+    '/boards/$ownerSlug/$boardSlug': {
+      id: '/boards/$ownerSlug/$boardSlug'
+      path: '/boards/$ownerSlug/$boardSlug'
+      fullPath: '/boards/$ownerSlug/$boardSlug'
+      preLoaderRoute: typeof BoardsOwnerSlugBoardSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/boards/$boardId/cards': {
       id: '/api/boards/$boardId/cards'
       path: '/cards'
@@ -503,6 +537,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/boards/$boardId/tags/$tagId'
       preLoaderRoute: typeof ApiBoardsBoardIdTagsTagIdRouteImport
       parentRoute: typeof ApiBoardsBoardIdTagsRoute
+    }
+    '/api/boards/by-slug/$ownerSlug/$boardSlug': {
+      id: '/api/boards/by-slug/$ownerSlug/$boardSlug'
+      path: '/by-slug/$ownerSlug/$boardSlug'
+      fullPath: '/api/boards/by-slug/$ownerSlug/$boardSlug'
+      preLoaderRoute: typeof ApiBoardsBySlugOwnerSlugBoardSlugRouteImport
+      parentRoute: typeof ApiBoardsRoute
     }
   }
 }
@@ -580,10 +621,13 @@ const ApiBoardsBoardIdRouteWithChildren =
 
 interface ApiBoardsRouteChildren {
   ApiBoardsBoardIdRoute: typeof ApiBoardsBoardIdRouteWithChildren
+  ApiBoardsBySlugOwnerSlugBoardSlugRoute: typeof ApiBoardsBySlugOwnerSlugBoardSlugRoute
 }
 
 const ApiBoardsRouteChildren: ApiBoardsRouteChildren = {
   ApiBoardsBoardIdRoute: ApiBoardsBoardIdRouteWithChildren,
+  ApiBoardsBySlugOwnerSlugBoardSlugRoute:
+    ApiBoardsBySlugOwnerSlugBoardSlugRoute,
 }
 
 const ApiBoardsRouteWithChildren = ApiBoardsRoute._addFileChildren(
@@ -624,6 +668,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMeRoute: ApiMeRouteWithChildren,
   BoardsBoardIdRoute: BoardsBoardIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  BoardsOwnerSlugBoardSlugRoute: BoardsOwnerSlugBoardSlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

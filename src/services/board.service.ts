@@ -1,4 +1,4 @@
-import { eq, desc, inArray, sql as drizzleSql } from 'drizzle-orm'
+import { eq, desc, inArray, and, sql as drizzleSql } from 'drizzle-orm'
 import { db } from '~/db'
 import {
   boards,
@@ -10,6 +10,7 @@ import {
 } from '~/db/schema'
 import { publishBoardEvent } from '~/lib/events'
 import { initialRank, rankAfter } from '~/lib/lexorank'
+import { slugify, uniqueSlug } from '~/lib/slug'
 import type {
   BoardDetail,
   BoardDTO,
@@ -33,12 +34,17 @@ import { badRequest, notFound } from './errors'
 /*  Row -> DTO mappers                                                         */
 /* -------------------------------------------------------------------------- */
 
-function toBoardDTO(row: typeof boards.$inferSelect): BoardDTO {
+function toBoardDTO(
+  row: typeof boards.$inferSelect,
+  ownerSlug: string,
+): BoardDTO {
   return {
     id: row.id,
     title: row.title,
     description: row.description,
     createdBy: row.createdBy,
+    slug: row.slug ?? '',
+    ownerSlug,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }
@@ -85,19 +91,33 @@ export async function listBoardsForUser(
   // executing an unfiltered join and discarding the role column.
   const entries = isAdmin
     ? (
-        await db.select().from(boards).orderBy(desc(boards.updatedAt))
-      ).map((b) => ({ board: b, role: 'owner' as BoardRole }))
+        await db
+          .select({ board: boards, ownerSlug: userTable.slug })
+          .from(boards)
+          .innerJoin(userTable, eq(boards.createdBy, userTable.id))
+          .orderBy(desc(boards.updatedAt))
+      ).map((r) => ({
+        board: r.board,
+        role: 'owner' as BoardRole,
+        ownerSlug: r.ownerSlug ?? '',
+      }))
     : (
         await db
           .select({
             board: boards,
             role: boardMembers.role,
+            ownerSlug: userTable.slug,
           })
           .from(boards)
           .innerJoin(boardMembers, eq(boards.id, boardMembers.boardId))
+          .innerJoin(userTable, eq(boards.createdBy, userTable.id))
           .where(eq(boardMembers.userId, user.id))
           .orderBy(desc(boards.updatedAt))
-      ).map((r) => ({ board: r.board, role: r.role as BoardRole }))
+      ).map((r) => ({
+        board: r.board,
+        role: r.role as BoardRole,
+        ownerSlug: r.ownerSlug ?? '',
+      }))
 
   const membersByBoard = await loadMembersByBoard(
     entries.map((e) => e.board.id),
@@ -108,6 +128,7 @@ export async function listBoardsForUser(
       buildBoardSummary(
         e.board,
         e.role,
+        e.ownerSlug,
         membersByBoard.get(e.board.id) ?? [],
       ),
     ),
@@ -161,6 +182,7 @@ async function loadMembersByBoard(
 async function buildBoardSummary(
   board: typeof boards.$inferSelect,
   role: BoardRole,
+  ownerSlug: string,
   members: BoardMemberDTO[],
 ): Promise<BoardSummary> {
   const [columnCount, cardCount, memberCount] = await Promise.all([
@@ -182,7 +204,7 @@ async function buildBoardSummary(
   ])
 
   return {
-    ...toBoardDTO(board),
+    ...toBoardDTO(board, ownerSlug),
     role,
     columnCount,
     cardCount,
@@ -213,6 +235,14 @@ export async function getBoardDetail(
     .limit(1)
   const board = boardRows[0]
   if (!board) throw notFound('Board not found')
+
+  // Fetch the owner's slug for the DTO.
+  const ownerRows = await db
+    .select({ slug: userTable.slug })
+    .from(userTable)
+    .where(eq(userTable.id, board.createdBy))
+    .limit(1)
+  const ownerSlug = ownerRows[0]?.slug ?? ''
 
   const [columnRows, cardRows, tagRows, memberRows] = await Promise.all([
     db
@@ -305,13 +335,49 @@ export async function getBoardDetail(
   }))
 
   return {
-    ...toBoardDTO(board),
+    ...toBoardDTO(board, ownerSlug),
     role,
     columns: columnRows.map(toColumnDTO),
     cards: cardDTOs,
     tags: tagRows.map(toTagDTO),
     members: memberDTOs,
   }
+}
+
+/**
+ * Get full board detail by owner slug and board slug.
+ *
+ * Resolves the owner user by slug, then the board by (owner, slug), then
+ * delegates to `getBoardDetail` which enforces the same read permissions.
+ *
+ * @param user - The authenticated caller (must have read access).
+ * @param ownerSlug - The owner's user slug.
+ * @param boardSlug - The board's slug (unique per owner).
+ * @returns The full board detail.
+ * @throws 404 when the owner or board is missing; 403 when access denied.
+ */
+export async function getBoardDetailBySlug(
+  user: ResolvedUser,
+  ownerSlug: string,
+  boardSlug: string,
+): Promise<BoardDetail> {
+  const ownerRows = await db
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.slug, ownerSlug))
+    .limit(1)
+  const owner = ownerRows[0]
+  if (!owner) throw notFound('Board not found')
+
+  const boardRows = await db
+    .select({ id: boards.id })
+    .from(boards)
+    .where(and(eq(boards.createdBy, owner.id), eq(boards.slug, boardSlug)))
+    .limit(1)
+  const board = boardRows[0]
+  if (!board) throw notFound('Board not found')
+
+  return getBoardDetail(board.id, user)
 }
 
 /**
@@ -330,11 +396,24 @@ export async function createBoard(
 
   const boardId = crypto.randomUUID()
   const now = new Date()
+  const title = input.title.trim()
+
+  // Assign a unique slug scoped to the creator.
+  const baseSlug = slugify(title, 'board')
+  const slug = await uniqueSlug(baseSlug, async (candidate) => {
+    const rows = await db
+      .select({ id: boards.id })
+      .from(boards)
+      .where(and(eq(boards.createdBy, user.id), eq(boards.slug, candidate)))
+      .limit(1)
+    return rows.length > 0
+  })
 
   await db.insert(boards).values({
     id: boardId,
-    title: input.title.trim(),
+    title,
     description: input.description?.trim() || null,
+    slug,
     createdBy: user.id,
     createdAt: now,
     updatedAt: now,
@@ -384,12 +463,37 @@ export async function updateBoard(
   await assertBoardExists(boardId)
   await assertCanManage(boardId, user)
 
+  // Fetch current board to scope slug uniqueness to the owner.
+  const existingRows = await db
+    .select()
+    .from(boards)
+    .where(eq(boards.id, boardId))
+    .limit(1)
+  const existing = existingRows[0]
+  if (!existing) throw notFound('Board not found')
+
   const updates: Partial<typeof boards.$inferInsert> = {
     updatedAt: new Date(),
   }
   if (input.title !== undefined) {
     if (!input.title.trim()) throw badRequest('Board title cannot be empty')
     updates.title = input.title.trim()
+
+    // Regenerate slug from the new title, unique per owner.
+    const baseSlug = slugify(updates.title, 'board')
+    updates.slug = await uniqueSlug(baseSlug, async (candidate) => {
+      const rows = await db
+        .select({ id: boards.id })
+        .from(boards)
+        .where(
+          and(
+            eq(boards.createdBy, existing.createdBy),
+            eq(boards.slug, candidate),
+          ),
+        )
+        .limit(1)
+      return rows.length > 0 && rows[0].id !== boardId
+    })
   }
   if (input.description !== undefined) {
     updates.description = input.description?.trim() || null
@@ -404,7 +508,15 @@ export async function updateBoard(
   const board = rows[0]
   if (!board) throw notFound('Board not found')
 
-  const dto = toBoardDTO(board)
+  // Fetch owner slug for the DTO.
+  const ownerRows = await db
+    .select({ slug: userTable.slug })
+    .from(userTable)
+    .where(eq(userTable.id, board.createdBy))
+    .limit(1)
+  const ownerSlug = ownerRows[0]?.slug ?? ''
+
+  const dto = toBoardDTO(board, ownerSlug)
   await publishBoardEvent(boardId, {
     type: 'board.updated',
     at: new Date().toISOString(),

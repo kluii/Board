@@ -24,6 +24,7 @@ const testUser: ResolvedUser = {
   email: 'test@test.com',
   role: 'user',
   avatarSeed: null,
+  slug: null,
   image: null,
 }
 

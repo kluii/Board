@@ -52,6 +52,7 @@ export async function resolveRequestUser(
           email: userTable.email,
           role: userTable.role,
           avatarSeed: userTable.avatarSeed,
+          slug: userTable.slug,
           image: userTable.image,
         })
         .from(userTable)
@@ -65,6 +66,7 @@ export async function resolveRequestUser(
         email: user.email,
         role: user.role,
         avatarSeed: user.avatarSeed,
+        slug: user.slug,
         image: user.image,
       }
     }
@@ -83,6 +85,7 @@ export async function resolveRequestUser(
       email: session.user.email,
       role: (session.user.role as 'admin' | 'user') ?? 'user',
       avatarSeed: (session.user.avatarSeed as string | null) ?? null,
+      slug: (session.user.slug as string | null) ?? null,
       image: (session.user.image as string | null) ?? null,
     }
   }

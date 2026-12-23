@@ -57,6 +57,7 @@ const ownerUser: ResolvedUser = {
   email: 'owner@test.com',
   role: 'user',
   avatarSeed: null,
+  slug: null,
   image: null,
 }
 
@@ -66,6 +67,7 @@ const adminUser: ResolvedUser = {
   email: 'admin@test.com',
   role: 'admin',
   avatarSeed: null,
+  slug: null,
   image: null,
 }
 
@@ -75,6 +77,7 @@ const memberUser: ResolvedUser = {
   email: 'member@test.com',
   role: 'user',
   avatarSeed: null,
+  slug: null,
   image: null,
 }
 
@@ -84,6 +87,7 @@ const viewerUser: ResolvedUser = {
   email: 'viewer@test.com',
   role: 'user',
   avatarSeed: null,
+  slug: null,
   image: null,
 }
 
@@ -93,6 +97,7 @@ const strangerUser: ResolvedUser = {
   email: 'stranger@test.com',
   role: 'user',
   avatarSeed: null,
+  slug: null,
   image: null,
 }
 

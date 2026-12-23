@@ -20,6 +20,8 @@ export interface UserDTO {
   email: string
   role: UserRole
   avatarSeed: string | null
+  /** URL-safe slug derived from display name, used in board URLs. */
+  slug: string | null
   /** Custom uploaded profile picture as a validated data URL, or null. */
   image: string | null
   createdAt: string
@@ -32,6 +34,8 @@ export interface ResolvedUser {
   email: string
   role: UserRole
   avatarSeed: string | null
+  /** URL-safe slug derived from display name, used in board URLs. */
+  slug: string | null
   image: string | null
 }
 
@@ -47,6 +51,10 @@ export interface BoardDTO {
   title: string
   description: string | null
   createdBy: string
+  /** URL-safe slug derived from the board title, unique per owner. */
+  slug: string
+  /** URL-safe slug of the board owner (user.slug), used in board URLs. */
+  ownerSlug: string
   createdAt: string
   updatedAt: string
 }

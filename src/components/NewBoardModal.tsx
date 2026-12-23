@@ -35,7 +35,13 @@ export function NewBoardModal({ open, onClose }: NewBoardModalProps) {
       setDescription('')
       setError(null)
       onClose()
-      navigate({ to: '/boards/$boardId', params: { boardId: board.id } })
+      navigate({
+        to: '/boards/$ownerSlug/$boardSlug',
+        params: {
+          ownerSlug: board.ownerSlug,
+          boardSlug: board.slug,
+        },
+      })
     },
     onError: (err) => {
       const msg = err instanceof Error ? err.message : 'Failed to create board'
