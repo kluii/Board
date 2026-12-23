@@ -111,7 +111,7 @@ function DashboardPage() {
       <main className="mx-auto max-w-screen-2xl px-4 sm:px-6 py-8">
         <div className="mb-8 flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-fg)]">
+            <h1 className="text-2xl font-semibold text-[var(--color-fg)]">
               Boards
             </h1>
             <p className="mt-1 text-sm text-[var(--color-muted)]">
@@ -129,7 +129,7 @@ function DashboardPage() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-2 rounded-lg border border-[var(--color-border-strong)] px-4 py-2.5 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+              className="flex h-9 items-center gap-2 rounded-lg border border-[var(--color-border-strong)] px-4 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
             >
               <Upload size={16} />
               Import JSON
@@ -137,7 +137,7 @@ function DashboardPage() {
             <button
               type="button"
               onClick={() => setNewBoardOpen(true)}
-              className="flex items-center gap-2 rounded-lg bg-[var(--color-fg)] px-4 py-2.5 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 transition-opacity"
+              className="flex h-9 items-center gap-2 rounded-lg bg-[var(--color-fg)] px-4 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 transition-opacity"
             >
               <Plus size={16} />
               New Board
