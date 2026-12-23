@@ -33,6 +33,10 @@ export interface BoardSummaryDTO {
   title: string
   description: string | null
   createdBy: string
+  /** URL-safe slug derived from the board title, unique per owner. */
+  slug: string
+  /** URL-safe slug of the board owner, used in board URLs. */
+  ownerSlug: string
   createdAt: string
   updatedAt: string
   /** Current user's role on this board. */
@@ -105,6 +109,8 @@ function toBoardDTO(input: BoardDTO): BoardDTO {
     title: input.title,
     description: input.description,
     createdBy: input.createdBy,
+    slug: input.slug,
+    ownerSlug: input.ownerSlug,
     createdAt: input.createdAt,
     updatedAt: input.updatedAt,
   }
@@ -297,6 +303,17 @@ export async function createBoard(input: {
 export async function getBoard(boardId: string): Promise<BoardDetailDTO> {
   const { board } = await request<{ board: WireBoardDetail }>(
     `/api/boards/${encodeURIComponent(boardId)}`,
+  )
+  return toBoardDetailDTO(board)
+}
+
+/** GET /api/boards/by-slug/:ownerSlug/:boardSlug — full board detail by human-readable slugs. */
+export async function getBoardBySlug(
+  ownerSlug: string,
+  boardSlug: string,
+): Promise<BoardDetailDTO> {
+  const { board } = await request<{ board: WireBoardDetail }>(
+    `/api/boards/by-slug/${encodeURIComponent(ownerSlug)}/${encodeURIComponent(boardSlug)}`,
   )
   return toBoardDetailDTO(board)
 }
