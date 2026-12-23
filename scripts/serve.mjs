@@ -20,6 +20,8 @@ import { Readable } from 'node:stream'
 import { extname, join, normalize, sep } from 'node:path'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createRequestSignal } from './lib/request-signal.mjs'
+import { sendFetchResponse } from './lib/fetch-response.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const CLIENT_DIR = join(__dirname, '..', 'dist', 'client')
@@ -98,59 +100,12 @@ function toFetchRequest(req, signal) {
   })
 }
 
-/** Stream a Fetch API Response back through a Node response. */
-async function sendFetchResponse(res, response, requestSignal) {
-  // Preserve multiple Set-Cookie headers — headers.forEach() collapses them
-  // into a single comma-joined value which browsers reject.
-  const headers = {}
-  response.headers.forEach((value, key) => {
-    if (key === 'content-encoding' || key === 'content-length') return
-    if (key === 'set-cookie') return // handled below via getSetCookie()
-    headers[key] = value
-  })
-
-  const setCookies = response.headers.getSetCookie()
-  res.writeHead(response.status, headers)
-  if (setCookies.length > 0) {
-    res.setHeader('Set-Cookie', setCookies)
-  }
-
-  if (!response.body) {
-    res.end()
-    return
-  }
-
-  const reader = response.body.getReader()
-
-  // When the client disconnects, cancel the reader so the upstream stream
-  // (e.g. SSE subscription) is torn down instead of leaking.
-  const onClose = () => {
-    reader.cancel().catch(() => {})
-  }
-  res.on('close', onClose)
-
-  try {
-    for (;;) {
-      if (requestSignal.aborted) break
-      const { done, value } = await reader.read()
-      if (done) break
-      if (value) res.write(Buffer.from(value))
-    }
-  } catch {
-    // Client disconnected mid-stream.
-  } finally {
-    res.off('close', onClose)
-    res.end()
-  }
-}
-
 const server = createServer(async (req, res) => {
-  // Wire an AbortController so request.signal fires on client disconnect.
-  // This lets downstream consumers (SSE handlers, streaming responses)
-  // detect abandonment and clean up.
-  const controller = new AbortController()
-  req.on('close', () => controller.abort())
-  res.on('close', () => controller.abort())
+  // Signal fires only on a premature client disconnect, so downstream
+  // consumers (SSE handlers, streaming responses) can detect abandonment and
+  // clean up. Do not add `req.on('close')` here: Node emits it when the request
+  // message completes, which aborts the handler's own body reads.
+  const requestSignal = createRequestSignal(req, res)
 
   try {
     let pathname
@@ -205,14 +160,18 @@ const server = createServer(async (req, res) => {
 
     await sendFetchResponse(
       res,
-      await handler.fetch(toFetchRequest(req, controller.signal)),
-      controller.signal,
+      await handler.fetch(toFetchRequest(req, requestSignal)),
+      requestSignal,
     )
   } catch (err) {
     console.error('[serve] Request failed:', err)
-    if (!res.headersSent) {
-      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
+    // Status and headers may already be on the wire when a stream fails
+    // midway; appending a JSON error then would corrupt the response.
+    if (res.headersSent) {
+      res.end()
+      return
     }
+    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify({ error: 'Internal server error' }))
   }
 })
