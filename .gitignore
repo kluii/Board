@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.output/
+.vercel/
+.netlify/
+.wrangler/
+.env
+.env.local
+.env.*.local
+*.log
+drizzle/*.sql
+drizzle/meta/
+!.env.example
+.DS_Store
+coverage/
+.vite/
