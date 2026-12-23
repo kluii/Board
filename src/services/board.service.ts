@@ -1,4 +1,4 @@
-import { eq, and, desc, sql as drizzleSql } from 'drizzle-orm'
+import { eq, desc, sql as drizzleSql } from 'drizzle-orm'
 import { db } from '~/db'
 import {
   boards,
@@ -6,8 +6,6 @@ import {
   columns,
   cards,
   tags,
-  cardTags,
-  cardAssignees,
   user as userTable,
 } from '~/db/schema'
 import { publishBoardEvent } from '~/lib/events'
@@ -209,17 +207,9 @@ export async function getBoardDetail(
   const cardIds = cardRows.map((c) => c.id)
   const [cardTagRows, cardAssigneeRows] = await Promise.all([
     cardIds.length
-      ? db
-          .select()
-          .from(cardTags)
-          .where(eq(cardTags.cardId, cardIds[0]))
-          .then(async () => {
-            // Drizzle doesn't support `in` array directly in all versions;
-            // use a raw approach for simplicity.
-            return db.execute<{ cardId: string; tagId: string }>(
-              drizzleSql`SELECT card_id AS "cardId", tag_id AS "tagId" FROM card_tags WHERE card_id IN (${drizzleSql.join(cardIds.map((id) => drizzleSql`${id}`), drizzleSql`, `)})`,
-            )
-          })
+      ? db.execute<{ cardId: string; tagId: string }>(
+          drizzleSql`SELECT card_id AS "cardId", tag_id AS "tagId" FROM card_tags WHERE card_id IN (${drizzleSql.join(cardIds.map((id) => drizzleSql`${id}`), drizzleSql`, `)})`,
+        )
       : Promise.resolve([]),
     cardIds.length
       ? db.execute<{ cardId: string; userId: string }>(

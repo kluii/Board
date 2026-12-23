@@ -1,6 +1,6 @@
 import { eq, and } from 'drizzle-orm'
 import { db } from '~/db'
-import { boardMembers } from '~/db/schema'
+import { boardMembers, boards } from '~/db/schema'
 import { canRead, canWrite, canManageBoard, type BoardRole } from '~/lib/permissions'
 import type { ResolvedUser } from '~/types/kanban'
 import { forbidden, notFound } from './errors'
@@ -78,7 +78,6 @@ export async function assertCanManage(
 
 /** Assert the board exists. Throws 404. */
 export async function assertBoardExists(boardId: string): Promise<void> {
-  const { boards } = await import('~/db/schema')
   const rows = await db
     .select({ id: boards.id })
     .from(boards)
