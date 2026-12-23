@@ -7,7 +7,7 @@
  * and across columns.
  */
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useSortable, SortableContext, verticalListSortingStrategy, defaultAnimateLayoutChanges } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { MoreHorizontal, Plus, Trash2, Pencil } from 'lucide-react'
@@ -64,6 +64,12 @@ export function BoardColumn({
   const [composerOpen, setComposerOpen] = useState(false)
   const [composerValue, setComposerValue] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+
+  // Keep titleValue synced with column.title after remote/SSE renames,
+  // unless the user is actively editing.
+  useEffect(() => {
+    if (!editingTitle) setTitleValue(column.title)
+  }, [column.title, editingTitle])
 
   const {
     attributes,

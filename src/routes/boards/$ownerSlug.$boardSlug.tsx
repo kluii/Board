@@ -384,9 +384,13 @@ function BoardPage() {
     mutationFn: ({ columnId, patch }: { columnId: string; patch: { title?: string; position?: string } }) =>
       updateColumn(boardId!, columnId, patch),
     onMutate: async ({ columnId, patch }) => {
+      // Cancel in-flight refetches FIRST so an SSE-triggered refetch can
+      // never overwrite the optimistic update below.
+      const cancelPromise = queryClient.cancelQueries({ queryKey: boardQueryKey })
       const previous = queryClient.getQueryData<BoardDetailDTO>(boardQueryKey)
 
-      if (previous) {
+      const applyOptimistic = () => {
+        if (!previous) return
         queryClient.setQueryData<BoardDetailDTO>(boardQueryKey, {
           ...previous,
           columns: previous.columns.map((c) =>
@@ -395,7 +399,13 @@ function BoardPage() {
         })
       }
 
-      await queryClient.cancelQueries({ queryKey: boardQueryKey })
+      // Apply synchronously — zero DnD drop snap-back.
+      applyOptimistic()
+
+      await cancelPromise
+
+      // Re-assert optimistic state after cancellation settles.
+      applyOptimistic()
 
       return { previous }
     },
@@ -463,9 +473,13 @@ function BoardPage() {
       patch: Parameters<typeof updateCard>[2]
     }) => updateCard(boardId!, cardId, patch),
     onMutate: async ({ cardId, patch }) => {
+      // Cancel in-flight refetches FIRST so an SSE-triggered refetch can
+      // never overwrite the optimistic update below.
+      const cancelPromise = queryClient.cancelQueries({ queryKey: boardQueryKey })
       const previous = queryClient.getQueryData<BoardDetailDTO>(boardQueryKey)
 
-      if (previous) {
+      const applyOptimistic = () => {
+        if (!previous) return
         queryClient.setQueryData<BoardDetailDTO>(boardQueryKey, {
           ...previous,
           cards: previous.cards.map((c) =>
@@ -474,7 +488,13 @@ function BoardPage() {
         })
       }
 
-      await queryClient.cancelQueries({ queryKey: boardQueryKey })
+      // Apply synchronously — zero DnD drop snap-back.
+      applyOptimistic()
+
+      await cancelPromise
+
+      // Re-assert optimistic state after cancellation settles.
+      applyOptimistic()
 
       return { previous }
     },
