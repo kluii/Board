@@ -29,6 +29,7 @@ import {
   getCallerRole,
 } from './helpers'
 import { badRequest, notFound } from './errors'
+import { recordActivity } from './activity.service'
 
 /* -------------------------------------------------------------------------- */
 /*  Row -> DTO mappers                                                         */
@@ -390,7 +391,7 @@ export async function getBoardDetailBySlug(
  */
 export async function createBoard(
   user: ResolvedUser,
-  input: { title: string; description?: string },
+  input: { title: string; description?: string; viaMcp?: boolean },
 ): Promise<BoardDetail> {
   if (!input.title?.trim()) throw badRequest('Board title is required')
 
@@ -443,6 +444,14 @@ export async function createBoard(
     prevRank = rank
   }
 
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'board.created',
+    summary: `Created board "${title}"`,
+    viaMcp: input.viaMcp,
+  })
+
   return getBoardDetail(boardId, user)
 }
 
@@ -458,7 +467,7 @@ export async function createBoard(
 export async function updateBoard(
   boardId: string,
   user: ResolvedUser,
-  input: { title?: string; description?: string | null },
+  input: { title?: string; description?: string | null; viaMcp?: boolean },
 ): Promise<BoardDTO> {
   await assertBoardExists(boardId)
   await assertCanManage(boardId, user)
@@ -523,6 +532,25 @@ export async function updateBoard(
     data: { board: dto },
   })
 
+  // Record activity — summarize what changed.
+  if (input.title !== undefined && input.title.trim() !== existing.title) {
+    await recordActivity({
+      boardId,
+      actorId: user.id,
+      action: 'board.updated',
+      summary: `Renamed board "${existing.title}" to "${board.title}"`,
+      viaMcp: input.viaMcp,
+    })
+  } else {
+    await recordActivity({
+      boardId,
+      actorId: user.id,
+      action: 'board.updated',
+      summary: `Updated board "${board.title}"`,
+      viaMcp: input.viaMcp,
+    })
+  }
+
   return dto
 }
 
@@ -536,11 +564,28 @@ export async function updateBoard(
 export async function deleteBoard(
   boardId: string,
   user: ResolvedUser,
+  viaMcp?: boolean,
 ): Promise<void> {
   await assertBoardExists(boardId)
   await assertCanManage(boardId, user)
 
+  // Capture the title before deletion for the activity summary.
+  const existingRows = await db
+    .select({ title: boards.title })
+    .from(boards)
+    .where(eq(boards.id, boardId))
+    .limit(1)
+  const title = existingRows[0]?.title ?? 'Unknown'
+
   await db.delete(boards).where(eq(boards.id, boardId))
+
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'board.deleted',
+    summary: `Deleted board "${title}"`,
+    viaMcp,
+  })
 
   // Notify subscribers so open SSE streams close instead of leaking.
   await publishBoardEvent(boardId, {

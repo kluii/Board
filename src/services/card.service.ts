@@ -19,6 +19,7 @@ import {
 import type { CardDTO, ResolvedUser, TagDTO } from '~/types/kanban'
 import { assertBoardExists, assertCanWrite, getMembership } from './helpers'
 import { badRequest, notFound } from './errors'
+import { recordActivity } from './activity.service'
 
 /**
  * Card service — manages cards within columns.
@@ -181,6 +182,7 @@ export async function createCard(
     position?: string
     tagIds?: string[]
     assigneeIds?: string[]
+    viaMcp?: boolean
   },
 ): Promise<CardDTO> {
   await assertBoardExists(boardId)
@@ -190,11 +192,12 @@ export async function createCard(
 
   // Verify the column exists and belongs to this board.
   const columnRows = await db
-    .select({ id: columns.id })
+    .select({ id: columns.id, title: columns.title })
     .from(columns)
     .where(and(eq(columns.id, input.columnId), eq(columns.boardId, boardId)))
     .limit(1)
   if (!columnRows[0]) throw notFound('Column not found')
+  const columnTitle = columnRows[0].title
 
   const tagIds = input.tagIds ?? []
   const assigneeIds = input.assigneeIds ?? []
@@ -248,6 +251,14 @@ export async function createCard(
     data: { card },
   })
 
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'card.created',
+    summary: `Created card "${card.title}" in ${columnTitle}`,
+    viaMcp: input.viaMcp,
+  })
+
   return card
 }
 
@@ -271,6 +282,7 @@ export async function updateCard(
     position?: string
     tagIds?: string[]
     assigneeIds?: string[]
+    viaMcp?: boolean
   },
 ): Promise<CardDTO> {
   await assertBoardExists(boardId)
@@ -353,11 +365,32 @@ export async function updateCard(
         position: card.position,
       },
     })
+
+    // Fetch column titles for a human-readable move summary.
+    const [fromCol, toCol] = await Promise.all([
+      db.select({ title: columns.title }).from(columns).where(eq(columns.id, existingCard.columnId)).limit(1),
+      db.select({ title: columns.title }).from(columns).where(eq(columns.id, input.columnId!)).limit(1),
+    ])
+    await recordActivity({
+      boardId,
+      actorId: user.id,
+      action: 'card.moved',
+      summary: `Moved card "${card.title}" from ${fromCol[0]?.title ?? 'Unknown'} to ${toCol[0]?.title ?? 'Unknown'}`,
+      viaMcp: input.viaMcp,
+    })
   } else {
     await publishBoardEvent(boardId, {
       type: 'card.updated',
       at: new Date().toISOString(),
       data: { card },
+    })
+
+    await recordActivity({
+      boardId,
+      actorId: user.id,
+      action: 'card.updated',
+      summary: `Updated card "${card.title}"`,
+      viaMcp: input.viaMcp,
     })
   }
 
@@ -382,6 +415,7 @@ export async function moveCard(
     beforeCardId?: string
     afterCardId?: string
     position?: string
+    viaMcp?: boolean
   },
 ): Promise<CardDTO> {
   await assertBoardExists(boardId)
@@ -490,6 +524,18 @@ export async function moveCard(
     },
   })
 
+  const [fromCol, toCol] = await Promise.all([
+    db.select({ title: columns.title }).from(columns).where(eq(columns.id, existingCard.columnId)).limit(1),
+    db.select({ title: columns.title }).from(columns).where(eq(columns.id, input.targetColumnId)).limit(1),
+  ])
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'card.moved',
+    summary: `Moved card "${card.title}" from ${fromCol[0]?.title ?? 'Unknown'} to ${toCol[0]?.title ?? 'Unknown'}`,
+    viaMcp: input.viaMcp,
+  })
+
   return card
 }
 
@@ -506,7 +552,7 @@ export async function assignCard(
   boardId: string,
   cardId: string,
   user: ResolvedUser,
-  input: { assigneeIds: string[] },
+  input: { assigneeIds: string[]; viaMcp?: boolean },
 ): Promise<CardDTO> {
   await assertBoardExists(boardId)
   await assertCanWrite(boardId, user)
@@ -535,6 +581,14 @@ export async function assignCard(
     data: { card },
   })
 
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'card.updated',
+    summary: `Updated assignees on card "${card.title}"`,
+    viaMcp: input.viaMcp,
+  })
+
   return card
 }
 
@@ -549,6 +603,7 @@ export async function deleteCard(
   boardId: string,
   cardId: string,
   user: ResolvedUser,
+  viaMcp?: boolean,
 ): Promise<void> {
   await assertBoardExists(boardId)
   await assertCanWrite(boardId, user)
@@ -562,6 +617,14 @@ export async function deleteCard(
   if (!existingCard) throw notFound('Card not found')
 
   await db.delete(cards).where(eq(cards.id, cardId))
+
+  await recordActivity({
+    boardId,
+    actorId: user.id,
+    action: 'card.deleted',
+    summary: `Deleted card "${existingCard.title}"`,
+    viaMcp,
+  })
 
   await publishBoardEvent(boardId, {
     type: 'card.deleted',

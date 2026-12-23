@@ -118,7 +118,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       },
     },
     safeToolHandler(async ({ title, description }) => {
-      const board = await boardService.createBoard(user, { title, description })
+      const board = await boardService.createBoard(user, { title, description, viaMcp: true })
       return {
         content: [{ type: 'text', text: JSON.stringify({ board }, null, 2) }],
       }
@@ -143,6 +143,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       const board = await boardService.updateBoard(boardId, user, {
         title,
         description,
+        viaMcp: true,
       })
       return {
         content: [{ type: 'text', text: JSON.stringify({ board }, null, 2) }],
@@ -159,7 +160,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       },
     },
     safeToolHandler(async ({ boardId }) => {
-      await boardService.deleteBoard(boardId, user)
+      await boardService.deleteBoard(boardId, user, true)
       return {
         content: [{ type: 'text', text: JSON.stringify({ ok: true }) }],
       }
@@ -187,6 +188,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       const column = await columnService.createColumn(boardId, user, {
         title,
         position,
+        viaMcp: true,
       })
       return {
         content: [{ type: 'text', text: JSON.stringify({ column }, null, 2) }],
@@ -209,6 +211,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       const column = await columnService.updateColumn(boardId, columnId, user, {
         title,
         position,
+        viaMcp: true,
       })
       return {
         content: [{ type: 'text', text: JSON.stringify({ column }, null, 2) }],
@@ -243,6 +246,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         beforeColumnId,
         afterColumnId,
         position,
+        viaMcp: true,
       })
       return {
         content: [{ type: 'text', text: JSON.stringify({ column }, null, 2) }],
@@ -260,7 +264,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       },
     },
     safeToolHandler(async ({ boardId, columnId }) => {
-      await columnService.deleteColumn(boardId, columnId, user)
+      await columnService.deleteColumn(boardId, columnId, user, true)
       return {
         content: [{ type: 'text', text: JSON.stringify({ ok: true }) }],
       }
@@ -295,7 +299,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       },
     },
     safeToolHandler(async (args) => {
-      const card = await cardService.createCard(args.boardId, user, args)
+      const card = await cardService.createCard(args.boardId, user, { ...args, viaMcp: true })
       return {
         content: [{ type: 'text', text: JSON.stringify({ card }, null, 2) }],
       }
@@ -328,7 +332,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       },
     },
     safeToolHandler(async ({ boardId, cardId, ...rest }) => {
-      const card = await cardService.updateCard(boardId, cardId, user, rest)
+      const card = await cardService.updateCard(boardId, cardId, user, { ...rest, viaMcp: true })
       return {
         content: [{ type: 'text', text: JSON.stringify({ card }, null, 2) }],
       }
@@ -364,6 +368,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         beforeCardId,
         afterCardId,
         position,
+        viaMcp: true,
       })
       return {
         content: [{ type: 'text', text: JSON.stringify({ card }, null, 2) }],
@@ -381,7 +386,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       },
     },
     safeToolHandler(async ({ boardId, cardId }) => {
-      await cardService.deleteCard(boardId, cardId, user)
+      await cardService.deleteCard(boardId, cardId, user, true)
       return {
         content: [{ type: 'text', text: JSON.stringify({ ok: true }) }],
       }
@@ -403,6 +408,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
     safeToolHandler(async ({ boardId, cardId, assigneeIds }) => {
       const card = await cardService.assignCard(boardId, cardId, user, {
         assigneeIds,
+        viaMcp: true,
       })
       return {
         content: [{ type: 'text', text: JSON.stringify({ card }, null, 2) }],
@@ -433,7 +439,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       },
     },
     safeToolHandler(async ({ boardId, name, pattern, color }) => {
-      const tag = await tagService.createTag(boardId, user, { name, pattern, color })
+      const tag = await tagService.createTag(boardId, user, { name, pattern, color, viaMcp: true })
       return {
         content: [{ type: 'text', text: JSON.stringify({ tag }, null, 2) }],
       }
@@ -464,6 +470,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
         name,
         pattern,
         color,
+        viaMcp: true,
       })
       return {
         content: [{ type: 'text', text: JSON.stringify({ tag }, null, 2) }],
@@ -481,7 +488,7 @@ export function createMcpServer(user: ResolvedUser): McpServer {
       },
     },
     safeToolHandler(async ({ boardId, tagId }) => {
-      await tagService.deleteTag(boardId, tagId, user)
+      await tagService.deleteTag(boardId, tagId, user, true)
       return {
         content: [{ type: 'text', text: JSON.stringify({ ok: true }) }],
       }
