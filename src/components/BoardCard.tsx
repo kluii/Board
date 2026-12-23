@@ -122,6 +122,7 @@ export function BoardCard({
               key={tag.id}
               name={tag.name}
               pattern={tag.pattern}
+              color={tag.color}
               size="sm"
             />
           ))}
@@ -191,6 +192,7 @@ export function BoardCardOverlay({
               key={tag.id}
               name={tag.name}
               pattern={tag.pattern}
+              color={tag.color}
               size="sm"
             />
           ))}
