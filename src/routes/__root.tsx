@@ -23,6 +23,12 @@ export const Route = createRootRouteWithContext<{
         name: 'description',
         content: 'Open-source, self-hosted Kanban board.',
       },
+      { property: 'og:title', content: 'Klui Board' },
+      { property: 'og:type', content: 'website' },
+      { property: 'og:image', content: '/api/og/default' },
+      { property: 'og:image:width', content: '1200' },
+      { property: 'og:image:height', content: '630' },
+      { name: 'twitter:card', content: 'summary_large_image' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
