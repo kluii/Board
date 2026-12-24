@@ -12,11 +12,13 @@
 
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createServerFn } from '@tanstack/react-start'
 import {
   useQuery,
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query'
+import { eq, and } from 'drizzle-orm'
 import { Settings, Users, Filter, Search, X, Activity } from 'lucide-react'
 import { Navbar } from '~/components/Navbar'
 import { AvatarStack, Avatar } from '~/components/Avatar'
@@ -56,8 +58,86 @@ import {
   type BoardDetailDTO,
 } from '~/lib/api-client'
 import type { CardDTO, TagDTO, TagPattern, TagColor } from '~/types/kanban'
+import { db } from '~/db'
+import { boards, user as userTable } from '~/db/schema'
+
+/**
+ * Server function providing OG meta for social crawlers.
+ *
+ * Public (no auth): crawlers fetch the page without session cookies.
+ * Returns ONLY the fields needed for OG meta tags — never descriptions,
+ * counts, emails, or other private data. Returns null when the board is
+ * not found so the head() falls back to generic defaults (no existence
+ * oracle via meta tags either).
+ */
+const getBoardOgMeta = createServerFn({ method: 'GET' })
+  .validator((data: { ownerSlug: string; boardSlug: string }) => data)
+  .handler(async ({ data }) => {
+    try {
+      const rows = await db
+        .select({
+          title: boards.title,
+          ownerName: userTable.name,
+          updatedAt: boards.updatedAt,
+        })
+        .from(boards)
+        .innerJoin(userTable, eq(boards.createdBy, userTable.id))
+        .where(
+          and(
+            eq(userTable.slug, data.ownerSlug),
+            eq(boards.slug, data.boardSlug),
+          ),
+        )
+        .limit(1)
+
+      const row = rows[0]
+      if (!row) return null
+
+      const baseUrl = (
+        process.env.BETTER_AUTH_URL ?? 'http://localhost:3000'
+      ).replace(/\/$/, '')
+
+      return {
+        title: row.title,
+        ownerName: row.ownerName,
+        ownerSlug: data.ownerSlug,
+        boardSlug: data.boardSlug,
+        updatedAt: row.updatedAt.toISOString(),
+        baseUrl,
+      }
+    } catch {
+      return null
+    }
+  })
 
 export const Route = createFileRoute('/boards/$ownerSlug/$boardSlug')({
+  loader: async ({ params }) => {
+    return getBoardOgMeta({
+      data: { ownerSlug: params.ownerSlug, boardSlug: params.boardSlug },
+    })
+  },
+  head: ({ loaderData }) => {
+    if (!loaderData) {
+      return {
+        meta: [{ title: 'Klui Board' }],
+      }
+    }
+    const ogImage = `${loaderData.baseUrl}/api/og/boards/${loaderData.ownerSlug}/${loaderData.boardSlug}?v=${encodeURIComponent(loaderData.updatedAt)}`
+    const pageTitle = `${loaderData.title} — Klui Board`
+    return {
+      meta: [
+        { title: pageTitle },
+        { property: 'og:title', content: pageTitle },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:image', content: ogImage },
+        { property: 'og:image:width', content: '1200' },
+        { property: 'og:image:height', content: '630' },
+        { name: 'twitter:card', content: 'summary_large_image' },
+        { name: 'twitter:title', content: pageTitle },
+        { name: 'twitter:image', content: ogImage },
+      ],
+    }
+  },
   component: BoardPage,
 })
 
