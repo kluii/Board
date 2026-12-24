@@ -141,6 +141,13 @@ function truncate(text: string, max: number): string {
   return text.slice(0, max - 1).trimEnd() + '…'
 }
 
+/** Step the board title font size down so long titles never overflow. */
+function titleFontSize(title: string): number {
+  if (title.length > 48) return 50
+  if (title.length > 26) return 62
+  return 78
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Satori element builders                                                    */
 /* -------------------------------------------------------------------------- */
@@ -165,7 +172,7 @@ function buildLogoRow(): ReactNode {
       'div',
       {
         style: {
-          fontSize: '20px',
+          fontSize: '24px',
           fontWeight: 400,
           color: COLOR_FG_MUTED,
           fontFamily: 'Inter',
@@ -180,11 +187,11 @@ function buildAvatar(avatarDataUrl: string | null, ownerName: string): ReactNode
   if (avatarDataUrl) {
     return createElement('img', {
       src: avatarDataUrl,
-      width: 56,
-      height: 56,
+      width: 72,
+      height: 72,
       style: {
         borderRadius: '9999px',
-        border: `1px solid ${COLOR_BORDER_STRONG}`,
+        border: `1.5px solid ${COLOR_BORDER_STRONG}`,
         objectFit: 'cover',
       },
     })
@@ -194,15 +201,15 @@ function buildAvatar(avatarDataUrl: string | null, ownerName: string): ReactNode
     'div',
     {
       style: {
-        width: '56px',
-        height: '56px',
+        width: '72px',
+        height: '72px',
         borderRadius: '9999px',
         backgroundColor: COLOR_AVATAR_BG,
-        border: `1px solid ${COLOR_BORDER_STRONG}`,
+        border: `1.5px solid ${COLOR_BORDER_STRONG}`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        fontSize: '20px',
+        fontSize: '26px',
         fontWeight: 600,
         color: COLOR_FG,
         fontFamily: 'Inter',
@@ -282,12 +289,12 @@ export async function renderBoardOgImage(
           'div',
           {
             style: {
-              fontSize: '64px',
+              fontSize: `${titleFontSize(title)}px`,
               fontWeight: 600,
               color: COLOR_FG,
-              lineHeight: 1.15,
-              letterSpacing: '-0.02em',
-              maxHeight: '160px',
+              lineHeight: 1.08,
+              letterSpacing: '-0.03em',
+              maxHeight: '200px',
               overflow: 'hidden',
               display: '-webkit-box',
               WebkitLineClamp: 2,
@@ -306,7 +313,7 @@ export async function renderBoardOgImage(
           style: {
             display: 'flex',
             alignItems: 'center',
-            gap: '16px',
+            gap: '20px',
           },
         },
         buildAvatar(input.ownerAvatarDataUrl, input.ownerName),
@@ -314,7 +321,7 @@ export async function renderBoardOgImage(
           'div',
           {
             style: {
-              fontSize: '24px',
+              fontSize: '34px',
               fontWeight: 500,
               color: COLOR_FG,
               fontFamily: 'Inter',
@@ -348,7 +355,8 @@ export async function renderBoardOgImage(
 /**
  * Render the generic fallback OG image (1200x630 PNG).
  *
- * Same monochrome card with centered white Klui logo + "Klui Board" title.
+ * Same left-aligned architectural layout as the board card: top row (logo +
+ * "Board" label), center ("Klui Board" title), bottom (subtitle).
  * Used for `/api/og/default` and when a board slug is not found (so we
  * never leak board existence via a 404).
  */
@@ -368,6 +376,7 @@ export async function renderDefaultOgImage(): Promise<Uint8Array<ArrayBuffer>> {
         fontFamily: 'Inter',
       },
     },
+    // Inner surface card
     createElement(
       'div',
       {
@@ -376,32 +385,53 @@ export async function renderDefaultOgImage(): Promise<Uint8Array<ArrayBuffer>> {
           height: `${OG_HEIGHT - 80}px`,
           display: 'flex',
           flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '32px',
+          justifyContent: 'space-between',
           backgroundColor: COLOR_SURFACE,
           border: `1px solid ${COLOR_BORDER}`,
           borderRadius: '20px',
           padding: '64px',
         },
       },
-      createElement('img', {
-        src: getLogoDataUri(),
-        width: 200,
-        height: 122,
-        style: { objectFit: 'contain' },
-      }),
+      // Top row: logo + Board label
+      buildLogoRow(),
+      // Center: product title
       createElement(
         'div',
         {
           style: {
-            fontSize: '48px',
-            fontWeight: 600,
-            color: COLOR_FG,
-            letterSpacing: '-0.02em',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            flex: 1,
+            padding: '24px 0',
           },
         },
-        'Klui Board',
+        createElement(
+          'div',
+          {
+            style: {
+              fontSize: '78px',
+              fontWeight: 600,
+              color: COLOR_FG,
+              lineHeight: 1.08,
+              letterSpacing: '-0.03em',
+            },
+          },
+          'Klui Board',
+        ),
+      ),
+      // Bottom row: subtitle
+      createElement(
+        'div',
+        {
+          style: {
+            fontSize: '28px',
+            fontWeight: 400,
+            color: COLOR_FG_MUTED,
+            fontFamily: 'Inter',
+          },
+        },
+        'Self-hosted Kanban for humans & agents',
       ),
     ),
   )
