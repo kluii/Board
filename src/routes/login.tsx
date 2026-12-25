@@ -62,9 +62,21 @@ function LoginPage() {
     setError(null)
     setLoading(true)
     try {
-      await signInWithKlui('/')
+      const result = await signInWithKlui('/')
+      if (result.error) {
+        setError(
+          result.error.message ??
+            'La connexion avec Klui Auth a échoué. Veuillez réessayer.',
+        )
+        setLoading(false)
+      }
+      // On success the browser is redirected to Klui Auth — no further action.
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign in failed')
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'La connexion avec Klui Auth a échoué. Veuillez réessayer.',
+      )
       setLoading(false)
     }
   }
