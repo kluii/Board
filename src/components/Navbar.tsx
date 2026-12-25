@@ -1,12 +1,18 @@
 /**
- * Navbar — minimal monochrome top bar with logo, breadcrumb, theme toggle,
- * and user avatar dropdown (Settings / API Keys, Sign Out).
+ * Navbar — minimal monochrome top bar with logo, optional leading slot
+ * (e.g. editable board title), optional center content (e.g. board
+ * controls), theme toggle, and user avatar dropdown.
+ *
+ * Full-bleed edge-to-edge bar matching Klui Todo: no centered max-width
+ * container, crisp single row, hairline bottom border. The center section
+ * is injected via `children` so each page can place its own controls
+ * between the brand and the right-side controls.
  */
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Moon, Sun, ChevronDown, Settings, Key, LogOut } from 'lucide-react'
+import { Moon, Sun, ChevronDown, Settings, LogOut } from 'lucide-react'
 import { useTheme } from '~/hooks/use-theme'
 import { Avatar } from '~/components/Avatar'
 import { KluiLogo } from '~/components/KluiLogo'
@@ -16,14 +22,13 @@ import type { UserDTO } from '~/types/kanban'
 interface NavbarProps {
   /** Current user, or null when unauthenticated. */
   user: UserDTO | null
-  /** Optional breadcrumb items (e.g. board title). */
-  breadcrumb?: { label: string; href?: string }[]
+  /** Slot rendered after the logo on the left (e.g. editable board title). */
+  leading?: ReactNode
+  /** Center content (e.g. board controls on the board page). */
+  children?: ReactNode
 }
 
-/**
- * Top navigation bar. Shows different content based on auth state.
- */
-export function Navbar({ user, breadcrumb }: NavbarProps) {
+export function Navbar({ user, leading, children }: NavbarProps) {
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -53,46 +58,27 @@ export function Navbar({ user, breadcrumb }: NavbarProps) {
 
   return (
     <header className="sticky top-0 z-40 shrink-0 border-b border-[var(--color-border)] bg-[var(--color-bg)]/80 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-screen-2xl items-center justify-between px-4 sm:px-6">
-        {/* Left: logo + breadcrumb */}
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex h-14 items-center justify-between gap-4 px-4 sm:px-6">
+        {/* Left: logo + optional leading slot */}
+        <div className="flex items-center gap-3 min-w-0 shrink-0">
           <Link
             to="/"
-            className="flex items-center gap-2 font-semibold text-[var(--color-fg)] hover:opacity-80 transition-opacity shrink-0"
+            className="flex items-center gap-2 hover:opacity-80 transition-opacity shrink-0"
           >
             <KluiLogo height={22} showBoardSuffix />
           </Link>
-
-          {breadcrumb && breadcrumb.length > 0 && (
-            <>
-              <span className="text-[var(--color-muted)]">/</span>
-              <nav className="flex items-center gap-1.5 min-w-0 text-sm">
-                {breadcrumb.map((item, i) => (
-                  <span key={i} className="flex items-center gap-1.5 min-w-0">
-                    {i > 0 && (
-                      <span className="text-[var(--color-muted)]">/</span>
-                    )}
-                    {item.href ? (
-                      <Link
-                        to={item.href}
-                        className="text-[var(--color-fg-muted)] hover:text-[var(--color-fg)] truncate transition-colors"
-                      >
-                        {item.label}
-                      </Link>
-                    ) : (
-                      <span className="text-[var(--color-fg)] font-medium truncate">
-                        {item.label}
-                      </span>
-                    )}
-                  </span>
-                ))}
-              </nav>
-            </>
-          )}
+          {leading}
         </div>
 
+        {/* Center: injected content (board controls on the board page) */}
+        {children && (
+          <div className="flex items-center justify-center flex-1 min-w-0">
+            {children}
+          </div>
+        )}
+
         {/* Right: theme toggle + user menu */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={toggleTheme}
@@ -145,16 +131,7 @@ export function Navbar({ user, breadcrumb }: NavbarProps) {
                     className="flex items-center gap-2.5 px-4 py-2 text-sm text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] transition-colors"
                   >
                     <Settings size={15} />
-                    Settings
-                  </Link>
-                  <Link
-                    to="/settings"
-                    onClick={() => setDropdownOpen(false)}
-                    role="menuitem"
-                    className="flex items-center gap-2.5 px-4 py-2 text-sm text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] transition-colors"
-                  >
-                    <Key size={15} />
-                    API Keys
+                    Settings & API Keys
                   </Link>
                   <div className="my-1 border-t border-[var(--color-border)]" />
                   <button
@@ -164,7 +141,7 @@ export function Navbar({ user, breadcrumb }: NavbarProps) {
                     className="flex w-full items-center gap-2.5 px-4 py-2 text-sm text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-fg)] transition-colors"
                   >
                     <LogOut size={15} />
-                    Sign Out
+                    Sign out
                   </button>
                 </div>
               )}

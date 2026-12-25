@@ -121,7 +121,7 @@ export function BoardColumn({
       ref={setNodeRef}
       style={style}
       data-no-pan="true"
-      className={`flex max-h-full w-[300px] shrink-0 flex-col rounded-xl border bg-[var(--color-surface-raised)] ${
+      className={`flex max-h-full w-[300px] shrink-0 flex-col border-r ${
         isDragging
           ? 'border-[var(--color-border-strong)] opacity-50'
           : 'border-[var(--color-border)]'
@@ -131,7 +131,7 @@ export function BoardColumn({
       <div
         {...attributes}
         {...(!editingTitle && canWrite ? listeners : {})}
-        className={`flex shrink-0 items-center justify-between px-3.5 py-3 ${
+        className={`flex shrink-0 items-center justify-between border-b border-[var(--color-border)] px-3 py-3 ${
           canWrite && !editingTitle ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
       >
@@ -167,7 +167,7 @@ export function BoardColumn({
               {column.title}
             </button>
           )}
-          <span className="shrink-0 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] px-2 py-0.5 text-xs font-medium text-[var(--color-muted)]">
+          <span className="shrink-0 text-xs text-[var(--color-muted)] tabular-nums">
             {sortedCards.length}
           </span>
         </div>
@@ -229,7 +229,7 @@ export function BoardColumn({
         items={sortedCards.map((c) => c.id)}
         strategy={verticalListSortingStrategy}
       >
-        <div className="flex-1 min-h-[60px] space-y-2 overflow-y-auto px-2.5 pb-2">
+        <div className="flex-1 min-h-[60px] space-y-1.5 overflow-y-auto px-2 py-2">
           {sortedCards.map((card) => (
             <BoardCard
               key={card.id}
@@ -250,7 +250,7 @@ export function BoardColumn({
       </SortableContext>
 
       {/* Quick add composer */}
-      <div className="shrink-0 px-2.5 pb-2.5">
+      <div className="shrink-0 px-2 pb-2">
         {composerOpen ? (
           <div className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-2">
             <textarea
@@ -299,7 +299,7 @@ export function BoardColumn({
             <button
               type="button"
               onClick={() => setComposerOpen(true)}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-fg)] transition-colors"
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm text-[var(--color-fg-muted)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-surface)] hover:text-[var(--color-fg)] transition-colors"
             >
               <Plus size={15} />
               Add card
@@ -336,18 +336,18 @@ export function BoardColumnOverlay({
   cardCount: number
 }) {
   return (
-    <div className="w-[300px] rotate-[1.5deg] scale-[1.02] rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] shadow-2xl">
-      <div className="flex items-center justify-between px-3.5 py-3">
+    <div className="w-[300px] rotate-[1.5deg] scale-[1.02] rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] shadow-2xl">
+      <div className="flex items-center justify-between border-b border-[var(--color-border)] px-3 py-3">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-[var(--color-fg)]">
             {column.title}
           </span>
-          <span className="rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] px-2 py-0.5 text-xs font-medium text-[var(--color-muted)]">
+          <span className="text-xs text-[var(--color-muted)] tabular-nums">
             {cardCount}
           </span>
         </div>
       </div>
-      <div className="px-2.5 pb-2.5">
+      <div className="px-2 py-2">
         <div className="h-20 rounded-lg border border-dashed border-[var(--color-border)]" />
       </div>
     </div>
