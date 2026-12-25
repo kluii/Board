@@ -16,6 +16,7 @@ import {
   KLUI_AUTH_SCOPES,
   buildDiscoveryUrl,
   getKluiAuthConfig,
+  isKluiAuthAvatarUrl,
   mapKluiAuthProfile,
   type KluiAuthProfile,
 } from '~/lib/klui-auth'
@@ -272,6 +273,8 @@ export const auth = betterAuth({
         /**
          * Before a user row is inserted:
          * 1. Reject signups when `ALLOW_SIGNUP=false` and users already exist.
+         *    Skipped when Klui Auth SSO is enabled — Klui Auth controls who
+         *    can provision accounts, not this instance's ALLOW_SIGNUP flag.
          * 2. Promote the very first user to `admin`; everyone else is `user`.
          *
          * Concurrent signups are serialized by `withSignupLock` at the HTTP
@@ -279,9 +282,10 @@ export const auth = betterAuth({
          * the whole handler — this hook, the INSERT, and everything between.
          */
         before: async (user) => {
+          const kluiAuth = getKluiAuthConfig()
           const existing = await countUsers()
 
-          if (ALLOW_SIGNUP === 'false' && existing > 0) {
+          if (!kluiAuth && ALLOW_SIGNUP === 'false' && existing > 0) {
             throw new APIError('FORBIDDEN', {
               message:
                 'Signups are disabled on this instance. Contact an administrator.',
@@ -308,10 +312,16 @@ export const auth = betterAuth({
           // Signup cannot bypass PFP validation: an invalid `image` (bad
           // data URL, SVG, oversized payload) is stripped rather than
           // stored, so the account is still created with a clean avatar.
+          // Klui Auth-hosted avatar URLs (${issuer}/api/avatar/...) are
+          // trusted provider data and pass through untouched.
           if (user.image) {
-            const avatar = validateAvatarDataUrl(user.image)
-            if (!avatar.valid) {
-              data.image = null
+            if (kluiAuth && isKluiAuthAvatarUrl(user.image, kluiAuth.issuer)) {
+              // Trusted Klui Auth avatar — skip data-URL validation.
+            } else {
+              const avatar = validateAvatarDataUrl(user.image)
+              if (!avatar.valid) {
+                data.image = null
+              }
             }
           }
 
@@ -323,9 +333,17 @@ export const auth = betterAuth({
          * Before a user row is updated: reject any `image` that fails PFP
          * validation with a 400, so `/api/auth/update-user` cannot store
          * arbitrary URLs, SVG, or oversized payloads as the avatar.
+         * Klui Auth-hosted avatar URLs (${issuer}/api/avatar/...) are
+         * trusted provider data and pass through untouched — required for
+         * `overrideUserInfo` to sync avatars on every SSO login.
          */
         before: async (user) => {
           if (user.image) {
+            const kluiAuth = getKluiAuthConfig()
+            if (kluiAuth && isKluiAuthAvatarUrl(user.image, kluiAuth.issuer)) {
+              // Trusted Klui Auth avatar — skip data-URL validation.
+              return { data: user }
+            }
             const avatar = validateAvatarDataUrl(user.image)
             if (!avatar.valid) {
               throw new APIError('BAD_REQUEST', {
