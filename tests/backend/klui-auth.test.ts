@@ -6,6 +6,7 @@ import {
   getKluiAuthConfig,
   isKluiAuthEnabled,
   buildDiscoveryUrl,
+  isKluiAuthAvatarUrl,
   mapKluiAuthProfile,
   buildEndSessionUrl,
   type KluiAuthProfile,
@@ -275,6 +276,51 @@ describe('mapKluiAuthProfile', () => {
 })
 
 // ---------------------------------------------------------------------------
+// isKluiAuthAvatarUrl
+// ---------------------------------------------------------------------------
+
+describe('isKluiAuthAvatarUrl', () => {
+  const issuer = 'https://auth.klui.fr'
+
+  it('returns true for Klui Auth avatar URLs', () => {
+    expect(
+      isKluiAuthAvatarUrl('https://auth.klui.fr/api/avatar/user-123', issuer),
+    ).toBe(true)
+  })
+
+  it('returns true when issuer has trailing slash', () => {
+    expect(
+      isKluiAuthAvatarUrl(
+        'https://auth.klui.fr/api/avatar/user-123',
+        'https://auth.klui.fr/',
+      ),
+    ).toBe(true)
+  })
+
+  it('returns false for other HTTPS URLs', () => {
+    expect(
+      isKluiAuthAvatarUrl('https://evil.com/api/avatar/user-123', issuer),
+    ).toBe(false)
+  })
+
+  it('returns false for data URLs', () => {
+    expect(
+      isKluiAuthAvatarUrl('data:image/png;base64,iVBO...', issuer),
+    ).toBe(false)
+  })
+
+  it('returns false for other paths on the same issuer', () => {
+    expect(
+      isKluiAuthAvatarUrl('https://auth.klui.fr/api/other/user-123', issuer),
+    ).toBe(false)
+  })
+
+  it('returns false for issuer root without avatar path', () => {
+    expect(isKluiAuthAvatarUrl('https://auth.klui.fr/', issuer)).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
 // buildEndSessionUrl
 // ---------------------------------------------------------------------------
 
@@ -285,7 +331,7 @@ describe('buildEndSessionUrl', () => {
       'https://board.klui.fr/login',
     )
     expect(url).toBe(
-      'https://auth.klui.fr/oauth2/end-session?post_logout_redirect_uri=' +
+      'https://auth.klui.fr/api/auth/oauth2/end-session?post_logout_redirect_uri=' +
         encodeURIComponent('https://board.klui.fr/login'),
     )
   })
@@ -296,7 +342,7 @@ describe('buildEndSessionUrl', () => {
       'https://board.klui.fr/login',
     )
     expect(url).toBe(
-      'https://auth.klui.fr/oauth2/end-session?post_logout_redirect_uri=' +
+      'https://auth.klui.fr/api/auth/oauth2/end-session?post_logout_redirect_uri=' +
         encodeURIComponent('https://board.klui.fr/login'),
     )
   })
@@ -310,5 +356,10 @@ describe('buildEndSessionUrl', () => {
       'post_logout_redirect_uri=' +
         encodeURIComponent('http://localhost:3000/login?foo=bar&baz=qux'),
     )
+  })
+
+  it('uses the /api/auth/oauth2/end-session path', () => {
+    const url = buildEndSessionUrl('https://auth.klui.fr', 'http://localhost:3000/login')
+    expect(url).toContain('/api/auth/oauth2/end-session')
   })
 })
