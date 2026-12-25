@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { getKluiAuthConfig } from '~/lib/klui-auth'
 import { resolveWidgetUserId, verifyWidgetToken } from '~/lib/widget-auth'
 import { getWidgetData, unlinkedWidgetPayload } from '~/services/widget.service'
+import { errorResponse } from './-helpers'
 
 /**
  * `/api/v1/widget` — read-only Klui Hub widget endpoint.
@@ -32,14 +33,18 @@ export const Route = createFileRoute('/api/v1/widget')({
           return Response.json({ error: 'Unauthorized' }, { status: 401 })
         }
 
-        const userId = await resolveWidgetUserId(identity)
-        const body = userId
-          ? await getWidgetData(userId)
-          : unlinkedWidgetPayload()
+        try {
+          const userId = await resolveWidgetUserId(identity)
+          const body = userId
+            ? await getWidgetData(userId)
+            : unlinkedWidgetPayload()
 
-        return Response.json(body, {
-          headers: { 'Cache-Control': 'no-store' },
-        })
+          return Response.json(body, {
+            headers: { 'Cache-Control': 'no-store' },
+          })
+        } catch (err) {
+          return errorResponse(err)
+        }
       },
     },
   },
