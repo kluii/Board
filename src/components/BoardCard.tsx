@@ -112,13 +112,13 @@ export function BoardCard({
       {...listeners}
       onClick={onClick}
       onKeyDown={handleKeyDown}
-      className={`group rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2.5 hover:border-[var(--color-border-strong)] transition-[border-color] ${
+      className={`group rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 shadow-sm hover:border-[var(--color-border-strong)] hover:shadow-md transition-[border-color,box-shadow] ${
         dragDisabled ? '' : 'cursor-grab active:cursor-grabbing'
       } ${onClick ? 'cursor-pointer' : ''}`}
     >
       {/* Tags */}
       {cardTags.length > 0 && (
-        <div className="mb-1.5 flex flex-wrap gap-1.5">
+        <div className="mb-2 flex flex-wrap gap-1.5">
           {cardTags.map((tag) => (
             <TagBadge
               key={tag.id}
@@ -138,14 +138,14 @@ export function BoardCard({
 
       {/* Description preview */}
       {card.description && (
-        <p className="mt-1 text-xs text-[var(--color-muted)] line-clamp-2">
+        <p className="mt-1.5 text-xs text-[var(--color-muted)] line-clamp-2">
           {card.description.replace(/[#*_`\[\]]/g, '').slice(0, 120)}
         </p>
       )}
 
       {/* Assignees */}
       {assignees.length > 0 && (
-        <div className="mt-2 flex items-center -space-x-1.5">
+        <div className="mt-3 flex items-center -space-x-1.5">
           {assignees.map((m) => (
             <Avatar
               key={m.userId}
@@ -186,9 +186,9 @@ export function BoardCardOverlay({
   const assignees = members.filter((m) => assigneeIds.includes(m.userId))
 
   return (
-    <div className="w-[280px] rotate-[1.5deg] scale-[1.02] rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2.5 shadow-2xl">
+    <div className="w-[280px] rotate-[1.5deg] scale-[1.02] rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3.5 shadow-2xl">
       {cardTags.length > 0 && (
-        <div className="mb-1.5 flex flex-wrap gap-1.5">
+        <div className="mb-2 flex flex-wrap gap-1.5">
           {cardTags.map((tag) => (
             <TagBadge
               key={tag.id}
@@ -204,7 +204,7 @@ export function BoardCardOverlay({
         {card.title}
       </p>
       {assignees.length > 0 && (
-        <div className="mt-2 flex items-center -space-x-1.5">
+        <div className="mt-3 flex items-center -space-x-1.5">
           {assignees.map((m) => (
             <Avatar
               key={m.userId}
