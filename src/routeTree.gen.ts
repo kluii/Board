@@ -26,6 +26,7 @@ import { Route as ApiBoardsImportRouteImport } from './routes/api/boards.import'
 import { Route as ApiKeysKeyIdRouteImport } from './routes/api/keys.$keyId'
 import { Route as ApiMeAvatarRouteImport } from './routes/api/me.avatar'
 import { Route as ApiOgDefaultRouteImport } from './routes/api/og.default'
+import { Route as ApiV1WidgetRouteImport } from './routes/api/v1.widget'
 import { Route as BoardsOwnerSlugBoardSlugRouteImport } from './routes/boards/$ownerSlug.$boardSlug'
 import { Route as ApiBoardsBoardIdActivityRouteImport } from './routes/api/boards.$boardId.activity'
 import { Route as ApiBoardsBoardIdCardsRouteImport } from './routes/api/boards.$boardId.cards'
@@ -126,6 +127,11 @@ const ApiOgDefaultRoute = ApiOgDefaultRouteImport.update({
   path: '/api/og/default',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1WidgetRoute = ApiV1WidgetRouteImport.update({
+  id: '/api/v1/widget',
+  path: '/api/v1/widget',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BoardsOwnerSlugBoardSlugRoute =
   BoardsOwnerSlugBoardSlugRouteImport.update({
     id: '/boards/$ownerSlug/$boardSlug',
@@ -223,6 +229,7 @@ export interface FileRoutesByFullPath {
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
   '/api/me/avatar': typeof ApiMeAvatarRoute
   '/api/og/default': typeof ApiOgDefaultRoute
+  '/api/v1/widget': typeof ApiV1WidgetRoute
   '/boards/$ownerSlug/$boardSlug': typeof BoardsOwnerSlugBoardSlugRoute
   '/api/boards/$boardId/activity': typeof ApiBoardsBoardIdActivityRoute
   '/api/boards/$boardId/cards': typeof ApiBoardsBoardIdCardsRouteWithChildren
@@ -256,6 +263,7 @@ export interface FileRoutesByTo {
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
   '/api/me/avatar': typeof ApiMeAvatarRoute
   '/api/og/default': typeof ApiOgDefaultRoute
+  '/api/v1/widget': typeof ApiV1WidgetRoute
   '/boards/$ownerSlug/$boardSlug': typeof BoardsOwnerSlugBoardSlugRoute
   '/api/boards/$boardId/activity': typeof ApiBoardsBoardIdActivityRoute
   '/api/boards/$boardId/cards': typeof ApiBoardsBoardIdCardsRouteWithChildren
@@ -290,6 +298,7 @@ export interface FileRoutesById {
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
   '/api/me/avatar': typeof ApiMeAvatarRoute
   '/api/og/default': typeof ApiOgDefaultRoute
+  '/api/v1/widget': typeof ApiV1WidgetRoute
   '/boards/$ownerSlug/$boardSlug': typeof BoardsOwnerSlugBoardSlugRoute
   '/api/boards/$boardId/activity': typeof ApiBoardsBoardIdActivityRoute
   '/api/boards/$boardId/cards': typeof ApiBoardsBoardIdCardsRouteWithChildren
@@ -325,6 +334,7 @@ export interface FileRouteTypes {
     | '/api/keys/$keyId'
     | '/api/me/avatar'
     | '/api/og/default'
+    | '/api/v1/widget'
     | '/boards/$ownerSlug/$boardSlug'
     | '/api/boards/$boardId/activity'
     | '/api/boards/$boardId/cards'
@@ -358,6 +368,7 @@ export interface FileRouteTypes {
     | '/api/keys/$keyId'
     | '/api/me/avatar'
     | '/api/og/default'
+    | '/api/v1/widget'
     | '/boards/$ownerSlug/$boardSlug'
     | '/api/boards/$boardId/activity'
     | '/api/boards/$boardId/cards'
@@ -391,6 +402,7 @@ export interface FileRouteTypes {
     | '/api/keys/$keyId'
     | '/api/me/avatar'
     | '/api/og/default'
+    | '/api/v1/widget'
     | '/boards/$ownerSlug/$boardSlug'
     | '/api/boards/$boardId/activity'
     | '/api/boards/$boardId/cards'
@@ -421,6 +433,7 @@ export interface RootRouteChildren {
   BoardsBoardIdRoute: typeof BoardsBoardIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiOgDefaultRoute: typeof ApiOgDefaultRoute
+  ApiV1WidgetRoute: typeof ApiV1WidgetRoute
   BoardsOwnerSlugBoardSlugRoute: typeof BoardsOwnerSlugBoardSlugRoute
   ApiOgBoardsOwnerSlugBoardSlugRoute: typeof ApiOgBoardsOwnerSlugBoardSlugRoute
 }
@@ -544,6 +557,13 @@ declare module '@tanstack/react-router' {
       path: '/api/og/default'
       fullPath: '/api/og/default'
       preLoaderRoute: typeof ApiOgDefaultRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/widget': {
+      id: '/api/v1/widget'
+      path: '/api/v1/widget'
+      fullPath: '/api/v1/widget'
+      preLoaderRoute: typeof ApiV1WidgetRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/boards/$ownerSlug/$boardSlug': {
@@ -774,6 +794,7 @@ const rootRouteChildren: RootRouteChildren = {
   BoardsBoardIdRoute: BoardsBoardIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiOgDefaultRoute: ApiOgDefaultRoute,
+  ApiV1WidgetRoute: ApiV1WidgetRoute,
   BoardsOwnerSlugBoardSlugRoute: BoardsOwnerSlugBoardSlugRoute,
   ApiOgBoardsOwnerSlugBoardSlugRoute: ApiOgBoardsOwnerSlugBoardSlugRoute,
 }
