@@ -1,11 +1,16 @@
 /**
- * Account & Agent API Keys settings page.
+ * Settings page — profile, avatar, change password, and API keys.
  *
- * Profile section: edit display name, upload/remove a custom profile
- * picture (PFP) that overrides the generated Winkfold avatar.
+ * Structured as three clean cards matching Klui Todo's settings layout:
  *
- * API Keys section: list keys, create named keys (shown once in a copyable
- * box with MCP config snippet), and revoke keys.
+ * Profile: preview current avatar (Winkfold default or custom), upload
+ * a custom PNG/JPEG/WebP (<= 512 KB), reset to Winkfold default, and edit
+ * the display name.
+ *
+ * Password: change password form with live strength checklist.
+ *
+ * API Keys: list keys, create named `klui_...` key (shown once with copy
+ * button), revoke key, and show a ready-to-copy MCP JSON config snippet.
  */
 
 import { useState, useEffect, useRef } from 'react'
@@ -30,6 +35,7 @@ import {
   createApiKey,
   revokeApiKey,
 } from '~/lib/api-client'
+import { validatePassword } from '~/lib/password'
 
 export const Route = createFileRoute('/settings')({
   component: SettingsPage,
@@ -99,6 +105,11 @@ function SettingsPage() {
   const [displayName, setDisplayName] = useState('')
   const [profileSaved, setProfileSaved] = useState(false)
   const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false)
+
+  // Change password state.
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [changePasswordLoading, setChangePasswordLoading] = useState(false)
 
   // API key creation state.
   const [newKeyName, setNewKeyName] = useState('')
@@ -213,6 +224,39 @@ function SettingsPage() {
     }
   }
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+
+    const result = validatePassword(newPassword)
+    if (!result.valid) {
+      toast('New password does not meet all requirements', 'error')
+      return
+    }
+
+    setChangePasswordLoading(true)
+    try {
+      const res = await authClient.changePassword({
+        currentPassword,
+        newPassword,
+        revokeOtherSessions: false,
+      })
+      if (res.error) {
+        toast(res.error.message ?? 'Failed to change password', 'error')
+      } else {
+        toast('Password updated', 'success')
+        setCurrentPassword('')
+        setNewPassword('')
+      }
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : 'Failed to change password',
+        'error',
+      )
+    } finally {
+      setChangePasswordLoading(false)
+    }
+  }
+
   const handleCreateKey = () => {
     const name = newKeyName.trim()
     if (name) {
@@ -245,6 +289,8 @@ function SettingsPage() {
     }
   }
 
+  const newPasswordResult = validatePassword(newPassword)
+
   const mcpConfigSnippet = createdKey
     ? `{
   "mcpServers": {
@@ -258,18 +304,21 @@ function SettingsPage() {
 }`
     : ''
 
+  const inputClass =
+    'w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3.5 py-2.5 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-fg-muted)] transition-colors'
+
   const user = me ?? null
 
   return (
     <div className="min-h-screen bg-[var(--color-bg)]">
-      <Navbar user={user} breadcrumb={[{ label: 'Settings' }]} />
+      <Navbar user={user} />
 
       <main className="mx-auto max-w-3xl px-4 sm:px-6 py-8 space-y-10">
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-fg)]">
           Settings
         </h1>
 
-        {/* Profile section */}
+        {/* Profile */}
         <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
           <h2 className="mb-5 text-lg font-semibold text-[var(--color-fg)]">
             Profile
@@ -283,6 +332,7 @@ function SettingsPage() {
                   userId={me?.id ?? ''}
                   name={displayName || 'User'}
                   email={me?.email}
+                  avatarSeed={me?.avatarSeed}
                   image={me?.image}
                   size={80}
                 />
@@ -344,7 +394,7 @@ function SettingsPage() {
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg)] px-3.5 py-2.5 text-sm text-[var(--color-fg)] outline-none focus:border-[var(--color-fg-muted)] transition-colors"
+                  className={inputClass}
                 />
               </div>
 
@@ -357,7 +407,7 @@ function SettingsPage() {
                   }
                   className="rounded-lg bg-[var(--color-fg)] px-4 py-2 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 disabled:opacity-50 transition-opacity"
                 >
-                  {updateMeMutation.isPending ? 'Saving…' : 'Save Profile'}
+                  {updateMeMutation.isPending ? 'Saving…' : 'Save'}
                 </button>
                 {profileSaved && (
                   <span className="flex items-center gap-1.5 text-sm text-[var(--color-fg-muted)]">
@@ -366,16 +416,111 @@ function SettingsPage() {
                   </span>
                 )}
               </div>
+
+              <div className="space-y-1.5">
+                <p className="text-sm text-[var(--color-fg-muted)]">{me?.email}</p>
+                {me?.role === 'admin' && (
+                  <span className="inline-flex items-center rounded-full border border-[var(--color-border-strong)] px-2 py-0.5 text-xs font-medium text-[var(--color-fg-muted)]">
+                    Server Admin
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </section>
 
-        {/* API Keys section */}
+        {/* Change password */}
+        <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
+          <h2 className="mb-5 text-lg font-semibold text-[var(--color-fg)]">
+            Change password
+          </h2>
+
+          <form method="post" onSubmit={handleChangePassword} className="space-y-4">
+            <div>
+              <label
+                htmlFor="current-password"
+                className="mb-1.5 block text-sm font-medium text-[var(--color-fg)]"
+              >
+                Current password
+              </label>
+              <input
+                id="current-password"
+                name="current-password"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="new-password"
+                className="mb-1.5 block text-sm font-medium text-[var(--color-fg)]"
+              >
+                New password
+              </label>
+              <input
+                id="new-password"
+                name="new-password"
+                type="password"
+                required
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className={inputClass}
+              />
+
+              {newPassword.length > 0 && (
+                <ul className="mt-3 space-y-1.5">
+                  {newPasswordResult.rules.map((rule) => (
+                    <li key={rule.id} className="flex items-center gap-2 text-xs">
+                      <span
+                        className={`flex h-4 w-4 items-center justify-center rounded-full border transition-colors ${
+                          rule.passed
+                            ? 'border-[var(--color-fg)] bg-[var(--color-fg)] text-[var(--color-bg)]'
+                            : 'border-[var(--color-border-strong)] text-transparent'
+                        }`}
+                      >
+                        <Check size={10} strokeWidth={3} />
+                      </span>
+                      <span
+                        className={
+                          rule.passed
+                            ? 'text-[var(--color-fg)]'
+                            : 'text-[var(--color-muted)]'
+                        }
+                      >
+                        {rule.label}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={
+                changePasswordLoading ||
+                !newPasswordResult.valid ||
+                !currentPassword
+              }
+              className="rounded-lg bg-[var(--color-fg)] px-4 py-2 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+            >
+              {changePasswordLoading ? 'Changing…' : 'Change password'}
+            </button>
+          </form>
+        </section>
+
+        {/* API Keys */}
         <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
           <div className="mb-5 flex items-center justify-between">
             <div>
               <h2 className="text-lg font-semibold text-[var(--color-fg)]">
-                Agent API Keys
+                API Keys
               </h2>
               <p className="mt-1 text-sm text-[var(--color-muted)]">
                 Keys for MCP clients and automation agents.
@@ -395,7 +540,7 @@ function SettingsPage() {
                   if (e.key === 'Enter') handleCreateKey()
                 }}
                 placeholder="Key name (e.g. Claude Code, OpenBot)"
-                className="flex-1 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3.5 py-2.5 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-fg-muted)] transition-colors"
+                className={`flex-1 ${inputClass}`}
               />
               <button
                 type="button"
