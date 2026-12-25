@@ -107,7 +107,25 @@ export function mapKluiAuthProfile(
 }
 
 /**
+ * Check whether an image URL is a Klui Auth-hosted avatar.
+ *
+ * Klui Auth serves avatars at `${issuer}/api/avatar/${sub}`. When SSO is
+ * enabled these HTTPS URLs must pass through avatar validation untouched —
+ * they are not user-uploaded data URLs and must not be stripped or rejected.
+ */
+export function isKluiAuthAvatarUrl(
+  url: string,
+  issuer: string,
+): boolean {
+  const normalizedIssuer = normalizeIssuer(issuer)
+  return url.startsWith(`${normalizedIssuer}/api/avatar/`)
+}
+
+/**
  * Build the Klui Auth end-session (logout) URL.
+ *
+ * Klui Auth is a Better Auth instance whose OAuth provider plugin exposes
+ * the OIDC end-session endpoint at `/api/auth/oauth2/end-session`.
  *
  * After local sign-out, the browser is redirected here so the SSO session at
  * Klui Auth is also terminated, then sent back to `postLogoutRedirectUri`.
@@ -118,7 +136,7 @@ export function buildEndSessionUrl(
 ): string {
   const normalizedIssuer = normalizeIssuer(issuer)
   return (
-    `${normalizedIssuer}/oauth2/end-session` +
+    `${normalizedIssuer}/api/auth/oauth2/end-session` +
     `?post_logout_redirect_uri=${encodeURIComponent(postLogoutRedirectUri)}`
   )
 }
