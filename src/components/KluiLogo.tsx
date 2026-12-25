@@ -43,7 +43,7 @@ export function KluiLogo({
         style={{ width, height }}
       />
       {showBoardSuffix && (
-        <span className="text-sm font-semibold text-[var(--color-fg-muted)] select-none">
+        <span className="text-sm font-medium text-[var(--color-fg-muted)] select-none">
           Board
         </span>
       )}
