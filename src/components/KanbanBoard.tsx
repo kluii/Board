@@ -365,10 +365,11 @@ export function KanbanBoard({
       onDragCancel={handleDragCancel}
     >
       {/* Inner row of columns. The parent owns horizontal scrolling; this
-          row sizes to its content (w-max) so end padding survives scroll,
-          and fills the canvas height (h-full) so columns can cap at
-          max-h-full and scroll their card lists vertically. */}
-      <div className="flex h-full w-max min-w-full items-start gap-4 px-4 sm:px-6 py-4">
+          row sizes to its content (w-max) and fills the canvas height
+          (h-full) so columns stretch full-height like Todo's day columns,
+          separated by hairline borders with no gaps or padding — a
+          full-bleed edge-to-edge canvas. */}
+      <div className="flex h-full w-max min-w-full">
         <SortableContext
           items={sortedColumns.map((c) => c.id)}
           strategy={horizontalListSortingStrategy}
@@ -393,9 +394,9 @@ export function KanbanBoard({
 
         {/* Add column composer */}
         {canWrite && (
-          <div className="w-[300px] shrink-0" data-no-pan="true">
+          <div className="w-[300px] shrink-0 p-3" data-no-pan="true">
             {addColumnOpen ? (
-              <div className="rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-raised)] p-3">
+              <div className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3">
                 <input
                   type="text"
                   value={newColumnTitle}
@@ -436,7 +437,7 @@ export function KanbanBoard({
               <button
                 type="button"
                 onClick={() => setAddColumnOpen(true)}
-                className="flex w-full items-center gap-2 rounded-xl border border-dashed border-[var(--color-border-strong)] px-4 py-3 text-sm text-[var(--color-muted)] hover:border-[var(--color-fg-muted)] hover:text-[var(--color-fg)] transition-colors"
+                className="flex w-full items-center gap-2 rounded-lg border border-dashed border-[var(--color-border-strong)] px-4 py-3 text-sm text-[var(--color-muted)] hover:border-[var(--color-fg-muted)] hover:text-[var(--color-fg)] transition-colors"
               >
                 <Plus size={16} />
                 Add column
