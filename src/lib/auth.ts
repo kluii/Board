@@ -2,6 +2,7 @@ import { betterAuth, APIError } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
+import { genericOAuth } from 'better-auth/plugins'
 import { apiKey } from '@better-auth/api-key'
 import { sql as drizzleSql, eq } from 'drizzle-orm'
 import postgres from 'postgres'
@@ -10,6 +11,15 @@ import * as schema from '~/db/schema'
 import { assertPassword } from '~/lib/password'
 import { validateAvatarDataUrl } from '~/lib/avatar-upload'
 import { slugify, uniqueSlug } from '~/lib/slug'
+import {
+  KLUI_AUTH_PROVIDER_ID,
+  KLUI_AUTH_SCOPES,
+  buildDiscoveryUrl,
+  getKluiAuthConfig,
+  isKluiAuthAvatarUrl,
+  mapKluiAuthProfile,
+  type KluiAuthProfile,
+} from '~/lib/klui-auth'
 
 /**
  * Runtime feature flags read from the environment.
@@ -213,6 +223,12 @@ export const auth = betterAuth({
   baseURL: BETTER_AUTH_URL,
   secret: BETTER_AUTH_SECRET,
 
+  advanced: {
+    // Prefix session cookies so Board's cookies never collide with Klui Auth
+    // or Klui Todo cookies when tested on the same LAN IP across ports.
+    cookiePrefix: 'klui-board',
+  },
+
   database: drizzleAdapter(db, {
     provider: 'pg',
     schema: {
@@ -225,7 +241,9 @@ export const auth = betterAuth({
   }),
 
   emailAndPassword: {
-    enabled: true,
+    // Disabled at the API level when Klui Auth SSO is enabled — prevents
+    // local email signup/signin bypass. Klui Auth controls authentication.
+    enabled: getKluiAuthConfig() === null,
     /** Signup collects display name, email, and password. */
     requireEmailVerification: false,
     minPasswordLength: 10,
@@ -263,6 +281,8 @@ export const auth = betterAuth({
         /**
          * Before a user row is inserted:
          * 1. Reject signups when `ALLOW_SIGNUP=false` and users already exist.
+         *    Skipped when Klui Auth SSO is enabled — Klui Auth controls who
+         *    can provision accounts, not this instance's ALLOW_SIGNUP flag.
          * 2. Promote the very first user to `admin`; everyone else is `user`.
          *
          * Concurrent signups are serialized by `withSignupLock` at the HTTP
@@ -270,9 +290,10 @@ export const auth = betterAuth({
          * the whole handler — this hook, the INSERT, and everything between.
          */
         before: async (user) => {
+          const kluiAuth = getKluiAuthConfig()
           const existing = await countUsers()
 
-          if (ALLOW_SIGNUP === 'false' && existing > 0) {
+          if (!kluiAuth && ALLOW_SIGNUP === 'false' && existing > 0) {
             throw new APIError('FORBIDDEN', {
               message:
                 'Signups are disabled on this instance. Contact an administrator.',
@@ -299,10 +320,16 @@ export const auth = betterAuth({
           // Signup cannot bypass PFP validation: an invalid `image` (bad
           // data URL, SVG, oversized payload) is stripped rather than
           // stored, so the account is still created with a clean avatar.
+          // Klui Auth-hosted avatar URLs (${issuer}/api/avatar/...) are
+          // trusted provider data and pass through untouched.
           if (user.image) {
-            const avatar = validateAvatarDataUrl(user.image)
-            if (!avatar.valid) {
-              data.image = null
+            if (kluiAuth && isKluiAuthAvatarUrl(user.image, kluiAuth.issuer)) {
+              // Trusted Klui Auth avatar — skip data-URL validation.
+            } else {
+              const avatar = validateAvatarDataUrl(user.image)
+              if (!avatar.valid) {
+                data.image = null
+              }
             }
           }
 
@@ -314,9 +341,17 @@ export const auth = betterAuth({
          * Before a user row is updated: reject any `image` that fails PFP
          * validation with a 400, so `/api/auth/update-user` cannot store
          * arbitrary URLs, SVG, or oversized payloads as the avatar.
+         * Klui Auth-hosted avatar URLs (${issuer}/api/avatar/...) are
+         * trusted provider data and pass through untouched — required for
+         * `overrideUserInfo` to sync avatars on every SSO login.
          */
         before: async (user) => {
           if (user.image) {
+            const kluiAuth = getKluiAuthConfig()
+            if (kluiAuth && isKluiAuthAvatarUrl(user.image, kluiAuth.issuer)) {
+              // Trusted Klui Auth avatar — skip data-URL validation.
+              return { data: user }
+            }
             const avatar = validateAvatarDataUrl(user.image)
             if (!avatar.valid) {
               throw new APIError('BAD_REQUEST', {
@@ -338,6 +373,32 @@ export const auth = betterAuth({
         maxRequests: 100,
       },
     }),
+    /**
+     * Klui Auth OIDC SSO — registered only when all three KLUI_AUTH_*
+     * environment variables are set. Uses discovery, PKCE, and overrides
+     * user info on every login so name/email/image stay synced with Klui Auth.
+     */
+    ...(() => {
+      const kluiAuth = getKluiAuthConfig()
+      if (!kluiAuth) return []
+      return [
+        genericOAuth({
+          config: [
+            {
+              providerId: KLUI_AUTH_PROVIDER_ID,
+              clientId: kluiAuth.clientId,
+              clientSecret: kluiAuth.clientSecret,
+              discoveryUrl: buildDiscoveryUrl(kluiAuth.issuer),
+              scopes: [...KLUI_AUTH_SCOPES],
+              pkce: true,
+              overrideUserInfo: true,
+              mapProfileToUser: (profile) =>
+                mapKluiAuthProfile(profile as KluiAuthProfile, kluiAuth.issuer),
+            },
+          ],
+        }),
+      ]
+    })(),
     /** Must be the last plugin — handles cookie setting for TanStack Start. */
     tanstackStartCookies(),
   ],

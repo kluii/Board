@@ -253,4 +253,8 @@ export interface PublicConfigDTO {
   allowSignup: boolean
   winkfoldStyle: string
   hasUsers: boolean
+  /** Whether Klui Auth OIDC SSO is enabled (all 3 KLUI_AUTH_* env vars set). */
+  kluiAuthEnabled: boolean
+  /** Klui Auth issuer URL (no trailing slash) when SSO is enabled, else null. */
+  kluiAuthIssuer: string | null
 }

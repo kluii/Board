@@ -11,12 +11,14 @@
 
 import { useState, useRef, useEffect, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { Moon, Sun, ChevronDown, Settings, LogOut } from 'lucide-react'
 import { useTheme } from '~/hooks/use-theme'
 import { Avatar } from '~/components/Avatar'
 import { KluiLogo } from '~/components/KluiLogo'
 import { authClient } from '~/lib/auth-client'
+import { getConfig } from '~/lib/api-client'
+import { buildEndSessionUrl } from '~/lib/klui-auth'
 import type { UserDTO } from '~/types/kanban'
 
 interface NavbarProps {
@@ -34,6 +36,12 @@ export function Navbar({ user, leading, children }: NavbarProps) {
   const queryClient = useQueryClient()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
+
+  const { data: config } = useQuery({
+    queryKey: ['config'],
+    queryFn: getConfig,
+    staleTime: 10_000,
+  })
 
   useEffect(() => {
     if (!dropdownOpen) return
@@ -53,6 +61,21 @@ export function Navbar({ user, leading, children }: NavbarProps) {
     await authClient.signOut()
     // Drop all cached queries so the next user never sees stale data.
     queryClient.clear()
+
+    // When Klui Auth SSO is enabled, also terminate the SSO session at the
+    // identity provider, then redirect back to the local login page.
+    if (config?.kluiAuthEnabled && config.kluiAuthIssuer) {
+      const returnUrl =
+        typeof window !== 'undefined'
+          ? window.location.origin + '/login'
+          : '/login'
+      window.location.href = buildEndSessionUrl(
+        config.kluiAuthIssuer,
+        returnUrl,
+      )
+      return
+    }
+
     navigate({ to: '/login' })
   }
 

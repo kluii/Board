@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { sql as drizzleSql } from 'drizzle-orm'
 import { db } from '~/db'
 import { parseWinkfoldStyle } from '~/lib/avatar'
+import { getKluiAuthConfig } from '~/lib/klui-auth'
 import type { PublicConfigDTO } from '~/types/kanban'
 
 /**
@@ -35,12 +36,16 @@ export const Route = createFileRoute('/api/config')({
           hasUsers = false
         }
 
+        const kluiAuth = getKluiAuthConfig()
+
         const body: PublicConfigDTO = {
           // First user must always be able to sign up (becomes admin),
           // even when ALLOW_SIGNUP=false. After that, the env var decides.
           allowSignup: !hasUsers ? true : allowSignup,
           winkfoldStyle,
           hasUsers,
+          kluiAuthEnabled: kluiAuth !== null,
+          kluiAuthIssuer: kluiAuth?.issuer ?? null,
         }
 
         return Response.json(body)
