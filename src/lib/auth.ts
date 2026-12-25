@@ -2,6 +2,7 @@ import { betterAuth, APIError } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
+import { genericOAuth } from 'better-auth/plugins'
 import { apiKey } from '@better-auth/api-key'
 import { sql as drizzleSql, eq } from 'drizzle-orm'
 import postgres from 'postgres'
@@ -10,6 +11,14 @@ import * as schema from '~/db/schema'
 import { assertPassword } from '~/lib/password'
 import { validateAvatarDataUrl } from '~/lib/avatar-upload'
 import { slugify, uniqueSlug } from '~/lib/slug'
+import {
+  KLUI_AUTH_PROVIDER_ID,
+  KLUI_AUTH_SCOPES,
+  buildDiscoveryUrl,
+  getKluiAuthConfig,
+  mapKluiAuthProfile,
+  type KluiAuthProfile,
+} from '~/lib/klui-auth'
 
 /**
  * Runtime feature flags read from the environment.
@@ -338,6 +347,32 @@ export const auth = betterAuth({
         maxRequests: 100,
       },
     }),
+    /**
+     * Klui Auth OIDC SSO — registered only when all three KLUI_AUTH_*
+     * environment variables are set. Uses discovery, PKCE, and overrides
+     * user info on every login so name/email/image stay synced with Klui Auth.
+     */
+    ...(() => {
+      const kluiAuth = getKluiAuthConfig()
+      if (!kluiAuth) return []
+      return [
+        genericOAuth({
+          config: [
+            {
+              providerId: KLUI_AUTH_PROVIDER_ID,
+              clientId: kluiAuth.clientId,
+              clientSecret: kluiAuth.clientSecret,
+              discoveryUrl: buildDiscoveryUrl(kluiAuth.issuer),
+              scopes: [...KLUI_AUTH_SCOPES],
+              pkce: true,
+              overrideUserInfo: true,
+              mapProfileToUser: (profile) =>
+                mapKluiAuthProfile(profile as KluiAuthProfile, kluiAuth.issuer),
+            },
+          ],
+        }),
+      ]
+    })(),
     /** Must be the last plugin — handles cookie setting for TanStack Start. */
     tanstackStartCookies(),
   ],
