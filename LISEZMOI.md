@@ -52,7 +52,7 @@ Chaque utilisateur génère ses propres clés API. Chaque agent hérite de l'**i
 - **Tags à votre façon** — Pills de tags colorés optionnels ou 4 motifs monochromes (`solid`, `dashed`, `dotted`, `outline`). Descriptions de cartes en Markdown. URLs lisibles comme `/boards/alice/feuille-de-route`.
 - **Export & import JSON versionné** — Snapshot de n'importe quel tableau dans un fichier JSON portable et versionné. L'import recrée tout en une seule transaction avec un nouvel ordre — les données importées ne peuvent jamais corrompre votre tableau.
 - **Auth auto-hébergée** — [Better Auth](https://better-auth.com) avec politique de mot de passe forte (10+ caractères, majuscule, minuscule, chiffre, symbole). Le **premier compte devient administrateur serveur**. Passez `ALLOW_SIGNUP=false` pour verrouiller les portes.
-- **Avatars Winkfold** — Avatars monochromes générés en 8 packs de styles (`WINKFOLD_STYLE` dans `.env`), avec override par upload de PFP personnalisé par utilisateur.
+- **Avatars générés** — Identicons déterministes locaux ([minidenticons](https://github.com/laurentpayot/minidenticons)), avec override par upload de PFP personnalisé par utilisateur.
 
 ## Architecture
 
@@ -146,24 +146,8 @@ npm run build         # build de production
 | `BETTER_AUTH_SECRET` | `dev-secret-change-me-in-production` | Secret de signature de session. **Générez avec `openssl rand -hex 32` en production.** |
 | `BETTER_AUTH_URL` | `http://localhost:3000` | URL de base publique pour les callbacks d'auth |
 | `ALLOW_SIGNUP` | `true` | Passez à `false` pour désactiver les nouvelles inscriptions une fois qu'au moins un utilisateur existe |
-| `WINKFOLD_STYLE` | `stamps` | Pack de style d'avatar — voir les 8 ci-dessous |
 | `PORT` | `3000` | Port HTTP |
 | `HOST` | `0.0.0.0` | Adresse de binding |
-
-### Packs d'avatars Winkfold
-
-Définissez `WINKFOLD_STYLE` sur l'un de ces 8 packs :
-
-| Pack | Ambiance |
-|---|---|
-| `all` | Mélange — un peu de tout |
-| `doodles` | Croquis dessinés à la main |
-| `blocks` | Blocs de couleurs géométriques |
-| `profiles` | Silhouettes de profil abstraites |
-| `bloom` | Formes organiques florales |
-| `stamps` | Textures de tampon encreur *(défaut)* |
-| `pixels` | Pixel art 8-bit |
-| `blots` | Taches d'encre & éclaboussures |
 
 Chaque utilisateur peut remplacer son avatar par un upload de PFP personnalisé à tout moment.
 
@@ -232,7 +216,7 @@ L'`admin` serveur (le premier utilisateur enregistré) a implicitement un accès
 | Endpoint | Méthode | Auth | Description |
 |---|---|---|---|
 | `/api/health` | GET | Aucune | Sonde de vie → `{ ok: true }` |
-| `/api/config` | GET | Aucune | Config publique → `{ allowSignup, winkfoldStyle, hasUsers }` |
+| `/api/config` | GET | Aucune | Config publique → `{ allowSignup, hasUsers }` |
 | `/api/auth/*` | ALL | — | Handler Better Auth (connexion, inscription, déconnexion, clés API) |
 | `/api/boards` | GET/POST | Session/Bearer | Lister & créer des tableaux |
 | `/api/boards/:id` | GET/PATCH/DELETE | Session/Bearer | Détail, mise à jour, suppression de tableau |
@@ -253,7 +237,7 @@ src/
 │   ├── auth.ts          # Config serveur Better Auth
 │   ├── auth-helpers.ts  # resolveRequestUser (session ou clé API)
 │   ├── password.ts      # Validateur de politique de mot de passe
-│   ├── avatar.ts        # Builder d'URL d'avatar Winkfold
+│   ├── avatar.ts        # Builder d'URL d'avatar minidenticon
 │   ├── permissions.ts   # Helpers de permissions de rôles de tableau
 │   ├── lexorank.ts      # Classement fractionnaire
 │   ├── slug.ts          # Slugs d'URL lisibles
