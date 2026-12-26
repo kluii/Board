@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { createElement, type ReactNode } from 'react'
 import satori from 'satori'
 import { initWasm, Resvg } from '@resvg/resvg-wasm'
+import { buildAvatarUrl } from '~/lib/avatar'
 
 /* -------------------------------------------------------------------------- */
 /*  Constants                                                                  */
@@ -90,13 +91,14 @@ function getLogoDataUri(): string {
  * Priority:
  * 1. Custom uploaded `user.image` when it is a PNG/JPEG data URI (Satori
  *    decodes these natively). WebP data URIs are skipped — Satori cannot
- *    decode WebP, so we fall through to Winkfold.
- * 2. Winkfold PNG fetched with a 2.5s timeout, returned as a data URI.
- * 3. `null` — caller renders a monochrome initials circle.
+ *    decode WebP, so we fall through.
+ * 2. Klui Hub SSO HTTPS avatar URL — fetched with a 2.5s timeout and
+ *    returned as a data URI.
+ * 3. Local minidenticon SVG data URI generated from the seed.
+ * 4. `null` — caller renders a monochrome initials circle.
  */
 export async function resolveAvatarForOg(
   user: { id: string; image: string | null; avatarSeed: string | null },
-  winkfoldStyle: string,
 ): Promise<string | null> {
   if (user.image?.startsWith('data:image/')) {
     const mime = user.image.match(/^data:image\/(\w+);/)?.[1]?.toLowerCase()
@@ -106,21 +108,27 @@ export async function resolveAvatarForOg(
     // WebP or unknown — Satori cannot decode it. Fall through.
   }
 
-  const seed = user.avatarSeed ?? user.id
-  const url =
-    `https://winkfold.akoder.xyz/api/avatar` +
-    `?name=${encodeURIComponent(seed)}` +
-    `&pack=${encodeURIComponent(winkfoldStyle)}` +
-    `&format=png`
-
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(2500) })
-    if (!res.ok) return null
-    const buf = Buffer.from(await res.arrayBuffer())
-    return `data:image/png;base64,${buf.toString('base64')}`
-  } catch {
-    return null
+  // Klui Hub SSO HTTPS avatar URL — fetch and return as data URI.
+  if (
+    user.image?.startsWith('https://') &&
+    user.image.includes('/api/avatar/')
+  ) {
+    try {
+      const res = await fetch(user.image, {
+        signal: AbortSignal.timeout(2500),
+      })
+      if (!res.ok) return null
+      const contentType = res.headers.get('content-type') ?? 'image/png'
+      const buf = Buffer.from(await res.arrayBuffer())
+      return `data:${contentType};base64,${buf.toString('base64')}`
+    } catch {
+      return null
+    }
   }
+
+  // Local deterministic minidenticon SVG data URI.
+  const seed = user.avatarSeed ?? user.id
+  return buildAvatarUrl(seed)
 }
 
 /* -------------------------------------------------------------------------- */
