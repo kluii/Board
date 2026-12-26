@@ -1,5 +1,7 @@
 <div align="center">
 
+[![Klui Board — Kanban](./docs/banner.png)](https://board.klui.fr)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="public/logos/klui-white.svg" />
   <source media="(prefers-color-scheme: light)" srcset="public/logos/klui-dark.svg" />
