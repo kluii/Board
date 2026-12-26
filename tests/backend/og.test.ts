@@ -71,42 +71,67 @@ describe('renderBoardOgImage', () => {
 
 describe('resolveAvatarForOg', () => {
   it('returns PNG data URIs directly', async () => {
-    const result = await resolveAvatarForOg(
-      { id: 'u1', image: TINY_PNG_DATA_URL, avatarSeed: null },
-      'stamps',
-    )
+    const result = await resolveAvatarForOg({
+      id: 'u1',
+      image: TINY_PNG_DATA_URL,
+      avatarSeed: null,
+    })
     expect(result).toBe(TINY_PNG_DATA_URL)
   })
 
   it('returns JPEG data URIs directly', async () => {
     const jpegUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='
-    const result = await resolveAvatarForOg(
-      { id: 'u1', image: jpegUrl, avatarSeed: null },
-      'stamps',
-    )
+    const result = await resolveAvatarForOg({
+      id: 'u1',
+      image: jpegUrl,
+      avatarSeed: null,
+    })
     expect(result).toBe(jpegUrl)
   })
 
-  it('skips WebP data URIs (Satori cannot decode) and falls through', async () => {
-    // WebP image is skipped — result will be null (Winkfold fetch fails in
-    // test env with no network) or a Winkfold URL. Either way it is NOT
-    // the WebP data URI.
-    const webpUrl = 'data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA='
-    const result = await resolveAvatarForOg(
-      { id: 'u1', image: webpUrl, avatarSeed: null },
-      'stamps',
-    )
+  it('skips WebP data URIs (Satori cannot decode) and falls through to minidenticon', async () => {
+    const webpUrl =
+      'data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA='
+    const result = await resolveAvatarForOg({
+      id: 'u1',
+      image: webpUrl,
+      avatarSeed: null,
+    })
     expect(result).not.toBe(webpUrl)
+    // Falls through to a minidenticon SVG data URI.
+    expect(result?.startsWith('data:image/svg+xml;utf8,')).toBe(true)
   })
 
-  it('returns null when no image and Winkfold is unreachable', async () => {
-    // No network in test env — fetch will fail/timeout, expect null.
-    const result = await resolveAvatarForOg(
-      { id: 'nonexistent-user-xyz', image: null, avatarSeed: null },
-      'stamps',
-    )
-    // Either null (fetch failed) or a data URI (fetch succeeded). Both are
-    // valid outcomes; the key assertion is it does not throw.
-    expect(result === null || result.startsWith('data:image/')).toBe(true)
+  it('returns a minidenticon SVG data URI when no image is set', async () => {
+    const result = await resolveAvatarForOg({
+      id: 'nonexistent-user-xyz',
+      image: null,
+      avatarSeed: null,
+    })
+    expect(result?.startsWith('data:image/svg+xml;utf8,')).toBe(true)
+  })
+
+  it('uses avatarSeed for minidenticon generation', async () => {
+    const result = await resolveAvatarForOg({
+      id: 'u1',
+      image: null,
+      avatarSeed: 'custom-seed',
+    })
+    const expected = await resolveAvatarForOg({
+      id: 'custom-seed',
+      image: null,
+      avatarSeed: null,
+    })
+    expect(result).toBe(expected)
+  })
+
+  it('returns null for SSO HTTPS avatar URLs when fetch fails (no network)', async () => {
+    // No network in test env — fetch will fail, expect null.
+    const result = await resolveAvatarForOg({
+      id: 'u1',
+      image: 'https://auth.klui.fr/api/avatar/user_123',
+      avatarSeed: null,
+    })
+    expect(result).toBeNull()
   })
 })
