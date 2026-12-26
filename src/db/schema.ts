@@ -19,7 +19,7 @@ import {
  * Extends Better Auth's default `user` model with:
  * - `role` — server-wide role (`admin` | `user`). The very first registered
  *   user is promoted to `admin` automatically (see `src/lib/auth.ts`).
- * - `avatarSeed` — optional override for the Winkfold avatar seed. When null,
+ * - `avatarSeed` — optional override for the generated avatar seed. When null,
  *   the user id or email is used as the seed.
  */
 export const user = pgTable('user', {

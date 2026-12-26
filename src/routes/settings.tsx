@@ -3,8 +3,8 @@
  *
  * Structured as three clean cards matching Klui Todo's settings layout:
  *
- * Profile: preview current avatar (Winkfold default or custom), upload
- * a custom PNG/JPEG/WebP (<= 512 KB), reset to Winkfold default, and edit
+ * Profile: preview current avatar (generated or custom), upload
+ * a custom PNG/JPEG/WebP (<= 512 KB), reset to generated default, and edit
  * the display name.
  *
  * Password: change password form with live strength checklist.
@@ -22,7 +22,7 @@ import {
 } from '@tanstack/react-query'
 import { Copy, Check, Plus, Trash2, Key, Upload, Camera, ExternalLink } from 'lucide-react'
 import { Navbar } from '~/components/Navbar'
-import { Avatar, useWinkfoldStyle } from '~/components/Avatar'
+import { Avatar } from '~/components/Avatar'
 import { ConfirmDialog } from '~/components/Modal'
 import { useToast } from '~/components/Toast'
 import { authClient } from '~/lib/auth-client'
@@ -82,7 +82,6 @@ function resizeImageToDataUrl(file: File, size = 256): Promise<string> {
 function SettingsPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const winkfoldStyle = useWinkfoldStyle()
   const { toast } = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -392,7 +391,7 @@ function SettingsPage() {
                 </>
               )}
               <span className="text-xs text-[var(--color-muted)]">
-                {me?.image ? 'Custom photo' : `Winkfold: ${winkfoldStyle}`}
+                {me?.image ? 'Custom photo' : 'Generated avatar'}
               </span>
             </div>
 
@@ -422,13 +421,13 @@ function SettingsPage() {
                   </div>
                   {kluiAuthIssuer && (
                     <a
-                      href={kluiAuthIssuer}
+                      href={`${kluiAuthIssuer}/account`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] px-4 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
                     >
                       <ExternalLink size={14} />
-                      Gérer mon profil sur Klui Auth
+                      Gérer mon profil sur Klui
                     </a>
                   )}
                 </>
@@ -714,7 +713,7 @@ function SettingsPage() {
         onClose={() => setConfirmRemoveAvatar(false)}
         onConfirm={() => removeAvatarMutation.mutate()}
         title="Remove Photo"
-        message="Remove your custom profile picture? Your generated Winkfold avatar will be shown instead."
+        message="Remove your custom profile picture? Your generated avatar will be shown instead."
         confirmLabel="Remove Photo"
       />
     </div>

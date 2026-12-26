@@ -251,7 +251,6 @@ export interface BoardEventEnvelope {
 /** Response shape of `GET /api/config`. */
 export interface PublicConfigDTO {
   allowSignup: boolean
-  winkfoldStyle: string
   hasUsers: boolean
   /** Whether Klui Auth OIDC SSO is enabled (all 3 KLUI_AUTH_* env vars set). */
   kluiAuthEnabled: boolean

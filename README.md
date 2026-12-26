@@ -52,7 +52,7 @@ Every user generates their own API keys. Every agent inherits its owner's **exac
 - **Tags your way** — Optional colored tag pills or 4 monochrome patterns (`solid`, `dashed`, `dotted`, `outline`). Markdown card descriptions. Human-readable URLs like `/boards/alice/product-roadmap`.
 - **Versioned JSON Export & Import** — Snapshot any board to a portable, versioned JSON file. Import recreates everything in a single transaction with fresh ordering — import data can never corrupt your board.
 - **Self-hosted auth** — [Better Auth](https://better-auth.com) with a strong password policy (10+ chars, upper, lower, digit, symbol). The **first account becomes Server Admin**. Flip `ALLOW_SIGNUP=false` to lock the doors.
-- **Winkfold avatars** — Generated monochrome avatars in 8 style packs (`WINKFOLD_STYLE` in `.env`), with custom PFP upload override per user.
+- **Generated avatars** — Deterministic local identicons ([minidenticons](https://github.com/laurentpayot/minidenticons)), with custom PFP upload override per user.
 
 ## Architecture
 
@@ -146,24 +146,8 @@ npm run build         # production build
 | `BETTER_AUTH_SECRET` | `dev-secret-change-me-in-production` | Session signing secret. **Generate with `openssl rand -hex 32` in production.** |
 | `BETTER_AUTH_URL` | `http://localhost:3000` | Public base URL for auth callbacks |
 | `ALLOW_SIGNUP` | `true` | Set to `false` to disable new signups once at least one user exists |
-| `WINKFOLD_STYLE` | `stamps` | Avatar style pack — see all 8 below |
 | `PORT` | `3000` | HTTP port |
 | `HOST` | `0.0.0.0` | Bind address |
-
-### Winkfold avatar packs
-
-Set `WINKFOLD_STYLE` to any of these 8 packs:
-
-| Pack | Vibe |
-|---|---|
-| `all` | Mixed bag — a bit of everything |
-| `doodles` | Hand-drawn sketches |
-| `blocks` | Geometric color blocks |
-| `profiles` | Abstract profile silhouettes |
-| `bloom` | Organic floral shapes |
-| `stamps` | Rubber-stamp textures *(default)* |
-| `pixels` | 8-bit pixel art |
-| `blots` | Ink blots & splatters |
 
 Individual users can override their avatar with a custom PFP upload at any time.
 
@@ -232,7 +216,7 @@ Server-wide `admin` (the first registered user) implicitly has owner-level acces
 | Endpoint | Method | Auth | Description |
 |---|---|---|---|
 | `/api/health` | GET | None | Liveness probe → `{ ok: true }` |
-| `/api/config` | GET | None | Public config → `{ allowSignup, winkfoldStyle, hasUsers }` |
+| `/api/config` | GET | None | Public config → `{ allowSignup, hasUsers }` |
 | `/api/auth/*` | ALL | — | Better Auth handler (sign-in, sign-up, sign-out, API keys) |
 | `/api/boards` | GET/POST | Session/Bearer | List & create boards |
 | `/api/boards/:id` | GET/PATCH/DELETE | Session/Bearer | Board detail, update, delete |
@@ -253,7 +237,7 @@ src/
 │   ├── auth.ts          # Better Auth server config
 │   ├── auth-helpers.ts  # resolveRequestUser (session or API key)
 │   ├── password.ts      # Password policy validator
-│   ├── avatar.ts        # Winkfold avatar URL builder
+│   ├── avatar.ts        # Minidenticon avatar URL builder
 │   ├── permissions.ts   # Board role permission helpers
 │   ├── lexorank.ts      # Fractional ranking
 │   ├── slug.ts          # Human-readable URL slugs

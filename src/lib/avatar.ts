@@ -1,76 +1,61 @@
+import { minidenticon } from 'minidenticons'
+
 /**
- * Winkfold avatar URL builder.
+ * Avatar URL builder — local deterministic identicons via minidenticons.
  *
- * Avatars are generated externally by the Winkfold service. The seed
- * (usually the user's id, email, or `avatarSeed` override) and the style
- * pack determine the rendered avatar. The palette is monochrome by design.
+ * Avatars are generated locally as SVG data URIs from a seed (usually the
+ * user's id, email, or `avatarSeed` override). No external service needed.
+ * Custom uploaded PFPs (data URLs) and Klui Hub SSO HTTPS avatar URLs are
+ * preserved as-is.
  */
 
-/** Valid Winkfold style packs. */
-export const WINKFOLD_STYLES = [
-  'all',
-  'doodles',
-  'blocks',
-  'profiles',
-  'bloom',
-  'stamps',
-  'pixels',
-  'blots',
-] as const
-
-export type WinkfoldStyle = (typeof WINKFOLD_STYLES)[number]
-
-/** Default style pack when `WINKFOLD_STYLE` is unset or invalid. */
-export const DEFAULT_WINKFOLD_STYLE: WinkfoldStyle = 'stamps'
-
-/** Base URL of the Winkfold avatar service. */
-const WINKFOLD_BASE_URL = 'https://winkfold.akoder.xyz/api/avatar'
+/** Saturation for generated identicons (monochrome-friendly). */
+const SATURATION = 65
+/** Lightness for generated identicons. */
+const LIGHTNESS = 50
 
 /**
- * Validate a style string against the known Winkfold packs.
- * Returns the default style when the input is not a valid pack.
- *
- * @param style - Raw style string (e.g. from `process.env.WINKFOLD_STYLE`).
- */
-export function parseWinkfoldStyle(style: string | undefined | null): WinkfoldStyle {
-  if (!style) return DEFAULT_WINKFOLD_STYLE
-  const normalized = style.trim().toLowerCase()
-  return (WINKFOLD_STYLES as readonly string[]).includes(normalized)
-    ? (normalized as WinkfoldStyle)
-    : DEFAULT_WINKFOLD_STYLE
-}
-
-/**
- * Build a Winkfold avatar URL for a given seed and style pack.
+ * Build a local deterministic avatar data URI for a given seed.
  *
  * @param seed - Unique string that determines the avatar (user id, email, …).
- * @param pack - Winkfold style pack. Defaults to `DEFAULT_WINKFOLD_STYLE`.
- * @returns Fully-qualified avatar URL with URL-encoded query params.
+ * @returns SVG data URI encoding a 5x5 identicon.
  *
  * @example
- *   buildAvatarUrl('user_123', 'stamps')
- *   // 'https://winkfold.akoder.xyz/api/avatar?name=user_123&pack=stamps'
+ *   buildAvatarUrl('user_123')
+ *   // 'data:image/svg+xml;utf8,%3Csvg%20viewBox%3D%22...'
  */
-export function buildAvatarUrl(
-  seed: string,
-  pack: WinkfoldStyle = DEFAULT_WINKFOLD_STYLE,
-): string {
-  const name = encodeURIComponent(seed)
-  const style = encodeURIComponent(pack)
-  return `${WINKFOLD_BASE_URL}?name=${name}&pack=${style}`
+export function buildAvatarUrl(seed: string): string {
+  const svg = minidenticon(seed, SATURATION, LIGHTNESS)
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
 /**
- * Resolve the avatar URL for a user, honouring the `avatarSeed` override.
- * Falls back to the user id, then email, when no explicit seed is set.
+ * Resolve the avatar URL for a user.
  *
- * @param user - Object with `id`, `email`, and optional `avatarSeed`.
- * @param pack - Winkfold style pack.
+ * Priority:
+ * 1. Custom uploaded PFP (`data:image/...`) — returned as-is.
+ * 2. Klui Hub SSO HTTPS avatar URL (`https://.../api/avatar/...`) — returned as-is.
+ * 3. Local deterministic minidenticon generated from the seed.
+ *
+ * @param user - Object with `id`, `email`, `image`, and optional `avatarSeed`.
  */
-export function avatarUrlForUser(
-  user: { id: string; email: string; avatarSeed?: string | null },
-  pack: WinkfoldStyle = DEFAULT_WINKFOLD_STYLE,
-): string {
+export function avatarUrlForUser(user: {
+  id: string
+  email: string
+  image?: string | null
+  avatarSeed?: string | null
+}): string {
+  // Custom uploaded PFP or SSO HTTPS avatar — preserve as-is.
+  if (user.image) {
+    if (user.image.startsWith('data:image/')) return user.image
+    if (
+      user.image.startsWith('https://') &&
+      user.image.includes('/api/avatar/')
+    ) {
+      return user.image
+    }
+  }
+
   const seed = user.avatarSeed ?? user.id ?? user.email
-  return buildAvatarUrl(seed, pack)
+  return buildAvatarUrl(seed)
 }

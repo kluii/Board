@@ -2,7 +2,6 @@ import { createFileRoute } from '@tanstack/react-router'
 import { eq, and } from 'drizzle-orm'
 import { db } from '~/db'
 import { boards, user as userTable } from '~/db/schema'
-import { parseWinkfoldStyle } from '~/lib/avatar'
 import {
   renderBoardOgImage,
   renderDefaultOgImage,
@@ -58,15 +57,11 @@ export const Route = createFileRoute('/api/og/boards/$ownerSlug/$boardSlug')({
             })
           }
 
-          const winkfoldStyle = parseWinkfoldStyle(process.env.WINKFOLD_STYLE)
-          const avatarDataUrl = await resolveAvatarForOg(
-            {
-              id: row.ownerId,
-              image: row.ownerImage,
-              avatarSeed: row.ownerAvatarSeed,
-            },
-            winkfoldStyle,
-          )
+          const avatarDataUrl = await resolveAvatarForOg({
+            id: row.ownerId,
+            image: row.ownerImage,
+            avatarSeed: row.ownerAvatarSeed,
+          })
 
           const png = await renderBoardOgImage({
             boardTitle: row.boardTitle,
