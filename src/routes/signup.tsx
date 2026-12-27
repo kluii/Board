@@ -17,14 +17,20 @@ import { Check } from 'lucide-react'
 import { authClient, signInWithKlui } from '~/lib/auth-client'
 import { getConfig } from '~/lib/api-client'
 import { validatePassword } from '~/lib/password'
+import { safeRedirect } from '~/lib/redirect'
 import { KluiLogo } from '~/components/KluiLogo'
 
 export const Route = createFileRoute('/signup')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    redirect: typeof search.redirect === 'string' ? search.redirect : undefined,
+  }),
   component: SignupPage,
 })
 
 function SignupPage() {
   const navigate = useNavigate()
+  const { redirect: rawRedirect } = Route.useSearch()
+  const redirectTo = safeRedirect(rawRedirect)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -60,7 +66,7 @@ function SignupPage() {
       if (result.error) {
         setError(result.error.message ?? 'Sign up failed')
       } else {
-        navigate({ to: '/' })
+        navigate({ to: redirectTo })
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign up failed')
@@ -73,7 +79,7 @@ function SignupPage() {
     setError(null)
     setLoading(true)
     try {
-      const result = await signInWithKlui('/')
+      const result = await signInWithKlui(redirectTo)
       if (result.error) {
         setError(
           result.error.message ??
@@ -251,6 +257,7 @@ function SignupPage() {
                 Already have an account?{' '}
                 <Link
                   to="/login"
+                  search={{ redirect: rawRedirect }}
                   className="font-medium text-[var(--color-fg)] underline underline-offset-4 hover:opacity-80"
                 >
                   Sign in
