@@ -245,6 +245,48 @@ export interface BoardEventEnvelope {
 }
 
 // ---------------------------------------------------------------------------
+// Board Invite Links
+// ---------------------------------------------------------------------------
+
+/** Role granted by an invite link (subset of BoardRole — never owner). */
+export type InviteRole = 'member' | 'viewer'
+
+/** Expiration preset for invite creation. */
+export type InviteExpiration = '24h' | '7d' | '30d' | 'never'
+
+/** Active invite link DTO returned to board owners. */
+export interface BoardInviteDTO {
+  id: string
+  boardId: string
+  token: string
+  role: InviteRole
+  expiresAt: string | null
+  maxUses: number | null
+  useCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+/** Public-safe invite preview — no private board data leaked. */
+export type InvitePreviewDTO =
+  | { valid: false; reason: 'invalid' | 'expired' | 'exhausted' }
+  | {
+      valid: true
+      boardTitle: string
+      ownerName: string
+      ownerAvatarUrl: string | null
+      role: InviteRole
+      alreadyMember: boolean
+      boardUrl?: string
+    }
+
+/** Result of accepting an invite. */
+export interface AcceptInviteResult {
+  alreadyMember: boolean
+  boardUrl: string
+}
+
+// ---------------------------------------------------------------------------
 // API: public config
 // ---------------------------------------------------------------------------
 

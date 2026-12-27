@@ -15,6 +15,11 @@ import type {
   BoardMemberDTO,
   BoardRole,
   BoardActivityDTO,
+  BoardInviteDTO,
+  AcceptInviteResult,
+  InvitePreviewDTO,
+  InviteRole,
+  InviteExpiration,
   CardDTO,
   ColumnDTO,
   PublicConfigDTO,
@@ -560,6 +565,65 @@ export async function importBoard(payload: unknown): Promise<BoardDetailDTO> {
     { method: 'POST', body: payload },
   )
   return toBoardDetailDTO(board)
+}
+
+// ---------------------------------------------------------------------------
+// Board Invite Links
+// ---------------------------------------------------------------------------
+
+/** GET /api/boards/:boardId/invite — get active invite (owner-only). */
+export async function getBoardInvite(
+  boardId: string,
+): Promise<BoardInviteDTO | null> {
+  const { invite } = await request<{ invite: BoardInviteDTO | null }>(
+    `/api/boards/${encodeURIComponent(boardId)}/invite`,
+  )
+  return invite
+}
+
+/** POST /api/boards/:boardId/invite — create/regenerate invite (owner-only). */
+export async function createBoardInvite(
+  boardId: string,
+  input: {
+    role?: InviteRole
+    expiresIn?: InviteExpiration
+    maxUses?: number | null
+  },
+): Promise<BoardInviteDTO> {
+  const { invite } = await request<{ invite: BoardInviteDTO }>(
+    `/api/boards/${encodeURIComponent(boardId)}/invite`,
+    { method: 'POST', body: input },
+  )
+  return invite
+}
+
+/** DELETE /api/boards/:boardId/invite — revoke invite (owner-only). */
+export async function revokeBoardInvite(boardId: string): Promise<void> {
+  await request<{ ok: true }>(
+    `/api/boards/${encodeURIComponent(boardId)}/invite`,
+    { method: 'DELETE' },
+  )
+}
+
+/** GET /api/invite/:token — public-safe invite preview. */
+export async function getInvitePreview(
+  token: string,
+): Promise<InvitePreviewDTO> {
+  const { preview } = await request<{ preview: InvitePreviewDTO }>(
+    `/api/invite/${encodeURIComponent(token)}`,
+  )
+  return preview
+}
+
+/** POST /api/invite/:token — accept invite (authenticated). */
+export async function acceptInvite(
+  token: string,
+): Promise<AcceptInviteResult> {
+  const { result } = await request<{ result: AcceptInviteResult }>(
+    `/api/invite/${encodeURIComponent(token)}`,
+    { method: 'POST' },
+  )
+  return result
 }
 
 // ---------------------------------------------------------------------------

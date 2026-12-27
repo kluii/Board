@@ -20,9 +20,11 @@ import { Route as ApiKeysRouteImport } from './routes/api/keys'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiMeRouteImport } from './routes/api/me'
 import { Route as BoardsBoardIdRouteImport } from './routes/boards/$boardId'
+import { Route as InviteTokenRouteImport } from './routes/invite/$token'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBoardsBoardIdRouteImport } from './routes/api/boards.$boardId'
 import { Route as ApiBoardsImportRouteImport } from './routes/api/boards.import'
+import { Route as ApiInviteTokenRouteImport } from './routes/api/invite.$token'
 import { Route as ApiKeysKeyIdRouteImport } from './routes/api/keys.$keyId'
 import { Route as ApiMeAvatarRouteImport } from './routes/api/me.avatar'
 import { Route as ApiOgDefaultRouteImport } from './routes/api/og.default'
@@ -33,6 +35,7 @@ import { Route as ApiBoardsBoardIdCardsRouteImport } from './routes/api/boards.$
 import { Route as ApiBoardsBoardIdColumnsRouteImport } from './routes/api/boards.$boardId.columns'
 import { Route as ApiBoardsBoardIdEventsRouteImport } from './routes/api/boards.$boardId.events'
 import { Route as ApiBoardsBoardIdExportRouteImport } from './routes/api/boards.$boardId.export'
+import { Route as ApiBoardsBoardIdInviteRouteImport } from './routes/api/boards.$boardId.invite'
 import { Route as ApiBoardsBoardIdMembersRouteImport } from './routes/api/boards.$boardId.members'
 import { Route as ApiBoardsBoardIdTagsRouteImport } from './routes/api/boards.$boardId.tags'
 import { Route as ApiBoardsBoardIdCardsCardIdRouteImport } from './routes/api/boards.$boardId.cards.$cardId'
@@ -97,6 +100,11 @@ const BoardsBoardIdRoute = BoardsBoardIdRouteImport.update({
   path: '/boards/$boardId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -111,6 +119,11 @@ const ApiBoardsImportRoute = ApiBoardsImportRouteImport.update({
   id: '/import',
   path: '/import',
   getParentRoute: () => ApiBoardsRoute,
+} as any)
+const ApiInviteTokenRoute = ApiInviteTokenRouteImport.update({
+  id: '/api/invite/$token',
+  path: '/api/invite/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiKeysKeyIdRoute = ApiKeysKeyIdRouteImport.update({
   id: '/$keyId',
@@ -162,6 +175,11 @@ const ApiBoardsBoardIdEventsRoute = ApiBoardsBoardIdEventsRouteImport.update({
 const ApiBoardsBoardIdExportRoute = ApiBoardsBoardIdExportRouteImport.update({
   id: '/export',
   path: '/export',
+  getParentRoute: () => ApiBoardsBoardIdRoute,
+} as any)
+const ApiBoardsBoardIdInviteRoute = ApiBoardsBoardIdInviteRouteImport.update({
+  id: '/invite',
+  path: '/invite',
   getParentRoute: () => ApiBoardsBoardIdRoute,
 } as any)
 const ApiBoardsBoardIdMembersRoute = ApiBoardsBoardIdMembersRouteImport.update({
@@ -223,9 +241,11 @@ export interface FileRoutesByFullPath {
   '/api/mcp': typeof ApiMcpRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/boards/import': typeof ApiBoardsImportRoute
+  '/api/invite/$token': typeof ApiInviteTokenRoute
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
   '/api/me/avatar': typeof ApiMeAvatarRoute
   '/api/og/default': typeof ApiOgDefaultRoute
@@ -236,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/api/boards/$boardId/columns': typeof ApiBoardsBoardIdColumnsRouteWithChildren
   '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
   '/api/boards/$boardId/export': typeof ApiBoardsBoardIdExportRoute
+  '/api/boards/$boardId/invite': typeof ApiBoardsBoardIdInviteRoute
   '/api/boards/$boardId/members': typeof ApiBoardsBoardIdMembersRouteWithChildren
   '/api/boards/$boardId/tags': typeof ApiBoardsBoardIdTagsRouteWithChildren
   '/api/boards/$boardId/cards/$cardId': typeof ApiBoardsBoardIdCardsCardIdRoute
@@ -257,9 +278,11 @@ export interface FileRoutesByTo {
   '/api/mcp': typeof ApiMcpRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/boards/import': typeof ApiBoardsImportRoute
+  '/api/invite/$token': typeof ApiInviteTokenRoute
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
   '/api/me/avatar': typeof ApiMeAvatarRoute
   '/api/og/default': typeof ApiOgDefaultRoute
@@ -270,6 +293,7 @@ export interface FileRoutesByTo {
   '/api/boards/$boardId/columns': typeof ApiBoardsBoardIdColumnsRouteWithChildren
   '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
   '/api/boards/$boardId/export': typeof ApiBoardsBoardIdExportRoute
+  '/api/boards/$boardId/invite': typeof ApiBoardsBoardIdInviteRoute
   '/api/boards/$boardId/members': typeof ApiBoardsBoardIdMembersRouteWithChildren
   '/api/boards/$boardId/tags': typeof ApiBoardsBoardIdTagsRouteWithChildren
   '/api/boards/$boardId/cards/$cardId': typeof ApiBoardsBoardIdCardsCardIdRoute
@@ -292,9 +316,11 @@ export interface FileRoutesById {
   '/api/mcp': typeof ApiMcpRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/boards/import': typeof ApiBoardsImportRoute
+  '/api/invite/$token': typeof ApiInviteTokenRoute
   '/api/keys/$keyId': typeof ApiKeysKeyIdRoute
   '/api/me/avatar': typeof ApiMeAvatarRoute
   '/api/og/default': typeof ApiOgDefaultRoute
@@ -305,6 +331,7 @@ export interface FileRoutesById {
   '/api/boards/$boardId/columns': typeof ApiBoardsBoardIdColumnsRouteWithChildren
   '/api/boards/$boardId/events': typeof ApiBoardsBoardIdEventsRoute
   '/api/boards/$boardId/export': typeof ApiBoardsBoardIdExportRoute
+  '/api/boards/$boardId/invite': typeof ApiBoardsBoardIdInviteRoute
   '/api/boards/$boardId/members': typeof ApiBoardsBoardIdMembersRouteWithChildren
   '/api/boards/$boardId/tags': typeof ApiBoardsBoardIdTagsRouteWithChildren
   '/api/boards/$boardId/cards/$cardId': typeof ApiBoardsBoardIdCardsCardIdRoute
@@ -328,9 +355,11 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/me'
     | '/boards/$boardId'
+    | '/invite/$token'
     | '/api/auth/$'
     | '/api/boards/$boardId'
     | '/api/boards/import'
+    | '/api/invite/$token'
     | '/api/keys/$keyId'
     | '/api/me/avatar'
     | '/api/og/default'
@@ -341,6 +370,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId/columns'
     | '/api/boards/$boardId/events'
     | '/api/boards/$boardId/export'
+    | '/api/boards/$boardId/invite'
     | '/api/boards/$boardId/members'
     | '/api/boards/$boardId/tags'
     | '/api/boards/$boardId/cards/$cardId'
@@ -362,9 +392,11 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/me'
     | '/boards/$boardId'
+    | '/invite/$token'
     | '/api/auth/$'
     | '/api/boards/$boardId'
     | '/api/boards/import'
+    | '/api/invite/$token'
     | '/api/keys/$keyId'
     | '/api/me/avatar'
     | '/api/og/default'
@@ -375,6 +407,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId/columns'
     | '/api/boards/$boardId/events'
     | '/api/boards/$boardId/export'
+    | '/api/boards/$boardId/invite'
     | '/api/boards/$boardId/members'
     | '/api/boards/$boardId/tags'
     | '/api/boards/$boardId/cards/$cardId'
@@ -396,9 +429,11 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/me'
     | '/boards/$boardId'
+    | '/invite/$token'
     | '/api/auth/$'
     | '/api/boards/$boardId'
     | '/api/boards/import'
+    | '/api/invite/$token'
     | '/api/keys/$keyId'
     | '/api/me/avatar'
     | '/api/og/default'
@@ -409,6 +444,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId/columns'
     | '/api/boards/$boardId/events'
     | '/api/boards/$boardId/export'
+    | '/api/boards/$boardId/invite'
     | '/api/boards/$boardId/members'
     | '/api/boards/$boardId/tags'
     | '/api/boards/$boardId/cards/$cardId'
@@ -431,7 +467,9 @@ export interface RootRouteChildren {
   ApiMcpRoute: typeof ApiMcpRoute
   ApiMeRoute: typeof ApiMeRouteWithChildren
   BoardsBoardIdRoute: typeof BoardsBoardIdRoute
+  InviteTokenRoute: typeof InviteTokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiInviteTokenRoute: typeof ApiInviteTokenRoute
   ApiOgDefaultRoute: typeof ApiOgDefaultRoute
   ApiV1WidgetRoute: typeof ApiV1WidgetRoute
   BoardsOwnerSlugBoardSlugRoute: typeof BoardsOwnerSlugBoardSlugRoute
@@ -517,6 +555,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BoardsBoardIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -537,6 +582,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/boards/import'
       preLoaderRoute: typeof ApiBoardsImportRouteImport
       parentRoute: typeof ApiBoardsRoute
+    }
+    '/api/invite/$token': {
+      id: '/api/invite/$token'
+      path: '/api/invite/$token'
+      fullPath: '/api/invite/$token'
+      preLoaderRoute: typeof ApiInviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/keys/$keyId': {
       id: '/api/keys/$keyId'
@@ -606,6 +658,13 @@ declare module '@tanstack/react-router' {
       path: '/export'
       fullPath: '/api/boards/$boardId/export'
       preLoaderRoute: typeof ApiBoardsBoardIdExportRouteImport
+      parentRoute: typeof ApiBoardsBoardIdRoute
+    }
+    '/api/boards/$boardId/invite': {
+      id: '/api/boards/$boardId/invite'
+      path: '/invite'
+      fullPath: '/api/boards/$boardId/invite'
+      preLoaderRoute: typeof ApiBoardsBoardIdInviteRouteImport
       parentRoute: typeof ApiBoardsBoardIdRoute
     }
     '/api/boards/$boardId/members': {
@@ -725,6 +784,7 @@ interface ApiBoardsBoardIdRouteChildren {
   ApiBoardsBoardIdColumnsRoute: typeof ApiBoardsBoardIdColumnsRouteWithChildren
   ApiBoardsBoardIdEventsRoute: typeof ApiBoardsBoardIdEventsRoute
   ApiBoardsBoardIdExportRoute: typeof ApiBoardsBoardIdExportRoute
+  ApiBoardsBoardIdInviteRoute: typeof ApiBoardsBoardIdInviteRoute
   ApiBoardsBoardIdMembersRoute: typeof ApiBoardsBoardIdMembersRouteWithChildren
   ApiBoardsBoardIdTagsRoute: typeof ApiBoardsBoardIdTagsRouteWithChildren
 }
@@ -735,6 +795,7 @@ const ApiBoardsBoardIdRouteChildren: ApiBoardsBoardIdRouteChildren = {
   ApiBoardsBoardIdColumnsRoute: ApiBoardsBoardIdColumnsRouteWithChildren,
   ApiBoardsBoardIdEventsRoute: ApiBoardsBoardIdEventsRoute,
   ApiBoardsBoardIdExportRoute: ApiBoardsBoardIdExportRoute,
+  ApiBoardsBoardIdInviteRoute: ApiBoardsBoardIdInviteRoute,
   ApiBoardsBoardIdMembersRoute: ApiBoardsBoardIdMembersRouteWithChildren,
   ApiBoardsBoardIdTagsRoute: ApiBoardsBoardIdTagsRouteWithChildren,
 }
@@ -792,7 +853,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpRoute: ApiMcpRoute,
   ApiMeRoute: ApiMeRouteWithChildren,
   BoardsBoardIdRoute: BoardsBoardIdRoute,
+  InviteTokenRoute: InviteTokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiInviteTokenRoute: ApiInviteTokenRoute,
   ApiOgDefaultRoute: ApiOgDefaultRoute,
   ApiV1WidgetRoute: ApiV1WidgetRoute,
   BoardsOwnerSlugBoardSlugRoute: BoardsOwnerSlugBoardSlugRoute,
