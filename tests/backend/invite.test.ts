@@ -585,4 +585,89 @@ describe('acceptInvite', () => {
     expect(db.update).not.toHaveBeenCalled()
     expect(db.insert).not.toHaveBeenCalled()
   })
+
+  it('concurrent accept: INSERT conflict returns alreadyMember without useCount increment', async () => {
+    const { db } = await import('~/db')
+    const inviteRow = makeInviteRow()
+    const boardInfo = {
+      boardId: 'board-1',
+      boardSlug: 'my-board',
+      ownerSlug: 'owner',
+      boardTitle: 'My Board',
+    }
+
+    // Outer selects: invite lookup, board info, getMembership (not a member).
+    let call = 0
+    const chains = [
+      createChain([inviteRow]),
+      createChain([boardInfo]),
+      createChain([]), // getMembership -> null (not yet a member)
+    ]
+    ;(db.select as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      const chain = chains[call] ?? createChain([])
+      call++
+      return chain
+    })
+
+    // Track whether tx.update was called inside the transaction.
+    const txUpdate = vi.fn()
+    const txInsertChain = createChain([]) // INSERT returns [] = conflict
+    ;(db.transaction as ReturnType<typeof vi.fn>).mockImplementation(
+      async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          select: vi.fn(() => createChain([])),
+          insert: vi.fn(() => txInsertChain),
+          update: txUpdate,
+          delete: vi.fn(() => createChain([])),
+        }),
+    )
+
+    const result = await acceptInvite('test-token-abc123', strangerUser)
+
+    // Should return alreadyMember because the INSERT conflicted.
+    expect(result.alreadyMember).toBe(true)
+    expect(result.boardUrl).toBe('/boards/owner/my-board')
+    // useCount must NOT be incremented — tx.update never called.
+    expect(txUpdate).not.toHaveBeenCalled()
+  })
+
+  it('concurrent accept: guarded UPDATE failure rolls back (throws badRequest)', async () => {
+    const { db } = await import('~/db')
+    const inviteRow = makeInviteRow()
+    const boardInfo = {
+      boardId: 'board-1',
+      boardSlug: 'my-board',
+      ownerSlug: 'owner',
+      boardTitle: 'My Board',
+    }
+
+    let call = 0
+    const chains = [
+      createChain([inviteRow]),
+      createChain([boardInfo]),
+      createChain([]), // getMembership -> null
+    ]
+    ;(db.select as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      const chain = chains[call] ?? createChain([])
+      call++
+      return chain
+    })
+
+    // INSERT succeeds (returns a row), but UPDATE guard fails (returns []).
+    const txInsertChain = createChain([{ boardId: 'board-1' }])
+    const txUpdateChain = createChain([]) // guard failed — no rows updated
+    ;(db.transaction as ReturnType<typeof vi.fn>).mockImplementation(
+      async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          select: vi.fn(() => createChain([])),
+          insert: vi.fn(() => txInsertChain),
+          update: vi.fn(() => txUpdateChain),
+          delete: vi.fn(() => createChain([])),
+        }),
+    )
+
+    await expect(
+      acceptInvite('test-token-abc123', strangerUser),
+    ).rejects.toThrow(badRequest('This invite link is no longer valid'))
+  })
 })

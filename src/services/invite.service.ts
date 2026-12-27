@@ -313,8 +313,28 @@ export async function acceptInvite(
     return { alreadyMember: true, boardUrl }
   }
 
-  // Atomic accept: guarded UPDATE increments useCount only when still valid.
+  // Atomic accept. INSERT first — onConflictDoNothing makes concurrent
+  // accepts from the same user idempotent: only one wins the INSERT and
+  // increments useCount. The guarded UPDATE also matches `token` so a
+  // concurrently regenerated invite cannot be accepted via a stale read.
   const result = await db.transaction(async (tx: Tx) => {
+    const inserted = await tx
+      .insert(boardMembers)
+      .values({
+        boardId: invite.boardId,
+        userId: user.id,
+        role: invite.role,
+        createdAt: new Date(),
+      })
+      .onConflictDoNothing()
+      .returning({ boardId: boardMembers.boardId })
+
+    if (inserted.length === 0) {
+      // Membership already exists (concurrent/duplicate accept).
+      // No useCount increment, no event, no activity.
+      return { alreadyMember: true as const }
+    }
+
     const updated = await tx
       .update(boardInvites)
       .set({
@@ -324,6 +344,7 @@ export async function acceptInvite(
       .where(
         and(
           eq(boardInvites.id, invite.id),
+          eq(boardInvites.token, token),
           or(
             isNull(boardInvites.expiresAt),
             gt(boardInvites.expiresAt, new Date()),
@@ -337,35 +358,17 @@ export async function acceptInvite(
       .returning({ id: boardInvites.id })
 
     if (!updated[0]) {
-      // Guard failed: expired or exhausted between read and write.
-      const current = await tx
-        .select()
-        .from(boardInvites)
-        .where(eq(boardInvites.id, invite.id))
-        .limit(1)
-      const status = current[0] ? inviteStatus(current[0]) : 'invalid'
-      throw badRequest(
-        status === 'expired'
-          ? 'This invite link has expired'
-          : status === 'exhausted'
-            ? 'This invite link has reached its maximum uses'
-            : 'This invite link is no longer valid',
-      )
+      // Guard failed: expired, exhausted, or token regenerated mid-flight.
+      // Throwing rolls back the boardMembers INSERT cleanly.
+      throw badRequest('This invite link is no longer valid')
     }
 
-    // Insert membership — onConflictDoNothing for race safety.
-    await tx
-      .insert(boardMembers)
-      .values({
-        boardId: invite.boardId,
-        userId: user.id,
-        role: invite.role,
-        createdAt: new Date(),
-      })
-      .onConflictDoNothing()
-
-    return { role: invite.role as InviteRole }
+    return { alreadyMember: false as const, role: invite.role as InviteRole }
   })
+
+  if (result.alreadyMember) {
+    return { alreadyMember: true, boardUrl }
+  }
 
   await publishBoardEvent(invite.boardId, {
     type: 'member.added',
