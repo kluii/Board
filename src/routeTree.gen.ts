@@ -20,6 +20,7 @@ import { Route as ApiKeysRouteImport } from './routes/api/keys'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiMeRouteImport } from './routes/api/me'
 import { Route as BoardsBoardIdRouteImport } from './routes/boards/$boardId'
+import { Route as InviteTokenRouteImport } from './routes/invite/$token'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBoardsBoardIdRouteImport } from './routes/api/boards.$boardId'
 import { Route as ApiBoardsImportRouteImport } from './routes/api/boards.import'
@@ -97,6 +98,11 @@ const ApiMeRoute = ApiMeRouteImport.update({
 const BoardsBoardIdRoute = BoardsBoardIdRouteImport.update({
   id: '/boards/$boardId',
   path: '/boards/$boardId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -235,6 +241,7 @@ export interface FileRoutesByFullPath {
   '/api/mcp': typeof ApiMcpRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/boards/import': typeof ApiBoardsImportRoute
@@ -271,6 +278,7 @@ export interface FileRoutesByTo {
   '/api/mcp': typeof ApiMcpRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/boards/import': typeof ApiBoardsImportRoute
@@ -308,6 +316,7 @@ export interface FileRoutesById {
   '/api/mcp': typeof ApiMcpRoute
   '/api/me': typeof ApiMeRouteWithChildren
   '/boards/$boardId': typeof BoardsBoardIdRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/boards/import': typeof ApiBoardsImportRoute
@@ -346,6 +355,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/me'
     | '/boards/$boardId'
+    | '/invite/$token'
     | '/api/auth/$'
     | '/api/boards/$boardId'
     | '/api/boards/import'
@@ -382,6 +392,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/me'
     | '/boards/$boardId'
+    | '/invite/$token'
     | '/api/auth/$'
     | '/api/boards/$boardId'
     | '/api/boards/import'
@@ -418,6 +429,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/me'
     | '/boards/$boardId'
+    | '/invite/$token'
     | '/api/auth/$'
     | '/api/boards/$boardId'
     | '/api/boards/import'
@@ -455,6 +467,7 @@ export interface RootRouteChildren {
   ApiMcpRoute: typeof ApiMcpRoute
   ApiMeRoute: typeof ApiMeRouteWithChildren
   BoardsBoardIdRoute: typeof BoardsBoardIdRoute
+  InviteTokenRoute: typeof InviteTokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiInviteTokenRoute: typeof ApiInviteTokenRoute
   ApiOgDefaultRoute: typeof ApiOgDefaultRoute
@@ -540,6 +553,13 @@ declare module '@tanstack/react-router' {
       path: '/boards/$boardId'
       fullPath: '/boards/$boardId'
       preLoaderRoute: typeof BoardsBoardIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -833,6 +853,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpRoute: ApiMcpRoute,
   ApiMeRoute: ApiMeRouteWithChildren,
   BoardsBoardIdRoute: BoardsBoardIdRoute,
+  InviteTokenRoute: InviteTokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiInviteTokenRoute: ApiInviteTokenRoute,
   ApiOgDefaultRoute: ApiOgDefaultRoute,

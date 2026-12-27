@@ -21,8 +21,9 @@ import { safeRedirect } from '~/lib/redirect'
 import { KluiLogo } from '~/components/KluiLogo'
 
 export const Route = createFileRoute('/signup')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    redirect: typeof search.redirect === 'string' ? search.redirect : undefined,
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+    redirect:
+      typeof search.redirect === 'string' ? search.redirect : undefined,
   }),
   component: SignupPage,
 })
