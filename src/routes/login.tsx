@@ -14,14 +14,21 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { authClient, signInWithKlui } from '~/lib/auth-client'
 import { getConfig } from '~/lib/api-client'
+import { safeRedirect } from '~/lib/redirect'
 import { KluiLogo } from '~/components/KluiLogo'
 
 export const Route = createFileRoute('/login')({
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+    redirect:
+      typeof search.redirect === 'string' ? search.redirect : undefined,
+  }),
   component: LoginPage,
 })
 
 function LoginPage() {
   const navigate = useNavigate()
+  const { redirect: rawRedirect } = Route.useSearch()
+  const redirectTo = safeRedirect(rawRedirect)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -49,7 +56,7 @@ function LoginPage() {
       if (result.error) {
         setError(result.error.message ?? 'Invalid email or password')
       } else {
-        navigate({ to: '/' })
+        navigate({ to: redirectTo })
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed')
@@ -62,7 +69,7 @@ function LoginPage() {
     setError(null)
     setLoading(true)
     try {
-      const result = await signInWithKlui('/')
+      const result = await signInWithKlui(redirectTo)
       if (result.error) {
         setError(
           result.error.message ??
@@ -186,6 +193,7 @@ function LoginPage() {
                   No account?{' '}
                   <Link
                     to="/signup"
+                    search={{ redirect: rawRedirect }}
                     className="font-medium text-[var(--color-fg)] underline underline-offset-4 hover:opacity-80"
                   >
                     Sign up

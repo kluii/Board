@@ -6,11 +6,24 @@
  */
 
 import { useState, useEffect } from 'react'
-import { Trash2, UserPlus, Download } from 'lucide-react'
-import type { BoardDTO, BoardMemberDTO, BoardRole } from '~/types/kanban'
+import { Trash2, UserPlus, Download, Link2, Copy, Check, RefreshCw } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type {
+  BoardDTO,
+  BoardMemberDTO,
+  BoardRole,
+  BoardInviteDTO,
+  InviteRole,
+  InviteExpiration,
+} from '~/types/kanban'
 import { Modal, ConfirmDialog } from '~/components/Modal'
 import { Avatar } from '~/components/Avatar'
-import { exportBoard } from '~/lib/api-client'
+import {
+  exportBoard,
+  getBoardInvite,
+  createBoardInvite,
+  revokeBoardInvite,
+} from '~/lib/api-client'
 import { useToast } from '~/components/Toast'
 
 interface BoardSettingsModalProps {
@@ -53,6 +66,7 @@ export function BoardSettingsModal({
   onRemoveMember,
 }: BoardSettingsModalProps) {
   const { toast } = useToast()
+  const queryClient = useQueryClient()
   const [tab, setTab] = useState<'members' | 'settings'>('members')
   const [title, setTitle] = useState(board.title)
   const [description, setDescription] = useState(board.description ?? '')
@@ -64,7 +78,21 @@ export function BoardSettingsModal({
   )
   const [error, setError] = useState<string | null>(null)
 
+  // Invite link state (owner only)
+  const [inviteRole, setInviteRole] = useState<InviteRole>('member')
+  const [inviteExpires, setInviteExpires] = useState<InviteExpiration>('7d')
+  const [inviteMaxUses, setInviteMaxUses] = useState<string>('')
+  const [copied, setCopied] = useState(false)
+  const [inviteLoading, setInviteLoading] = useState(false)
+
   const isOwner = currentUserRole === 'owner'
+
+  const inviteQueryKey = ['board-invite', board.id]
+  const { data: invite } = useQuery({
+    queryKey: inviteQueryKey,
+    queryFn: () => getBoardInvite(board.id),
+    enabled: open && isOwner,
+  })
 
   useEffect(() => {
     if (open) {
@@ -72,8 +100,55 @@ export function BoardSettingsModal({
       setDescription(board.description ?? '')
       setError(null)
       setTab('members')
+      setCopied(false)
     }
   }, [open, board.id])
+
+  const handleCreateInvite = async () => {
+    setInviteLoading(true)
+    setError(null)
+    try {
+      const maxUses = inviteMaxUses.trim()
+        ? parseInt(inviteMaxUses.trim(), 10)
+        : null
+      await createBoardInvite(board.id, {
+        role: inviteRole,
+        expiresIn: inviteExpires,
+        maxUses,
+      })
+      queryClient.invalidateQueries({ queryKey: inviteQueryKey })
+      toast('Invite link created', 'success')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to create invite', 'error')
+    } finally {
+      setInviteLoading(false)
+    }
+  }
+
+  const handleRevokeInvite = async () => {
+    setInviteLoading(true)
+    try {
+      await revokeBoardInvite(board.id)
+      queryClient.invalidateQueries({ queryKey: inviteQueryKey })
+      toast('Invite link revoked', 'success')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to revoke invite', 'error')
+    } finally {
+      setInviteLoading(false)
+    }
+  }
+
+  const handleCopyInvite = async () => {
+    if (!invite) return
+    const url = `${window.location.origin}/invite/${invite.token}`
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast('Failed to copy link', 'error')
+    }
+  }
 
   const handleSaveSettings = () => {
     const patch: { title?: string; description?: string | null } = {}
@@ -190,6 +265,114 @@ export function BoardSettingsModal({
                     Add
                   </button>
                 </div>
+              </div>
+            )}
+
+            {/* Invite link section (owner only) */}
+            {isOwner && (
+              <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-4">
+                <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-[var(--color-fg-muted)]">
+                  <Link2 size={14} />
+                  Invite link
+                </p>
+
+                {invite ? (
+                  /* Active invite exists */
+                  <div className="space-y-3">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={`${typeof window !== 'undefined' ? window.location.origin : ''}/invite/${invite.token}`}
+                        className="flex-1 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-fg-muted)] outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCopyInvite}
+                        className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] px-3 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] transition-colors"
+                      >
+                        {copied ? <Check size={15} /> : <Copy size={15} />}
+                        {copied ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                    <p className="text-xs text-[var(--color-muted)]">
+                      Role: {invite.role === 'member' ? 'Member' : 'Viewer'}
+                      {' · '}
+                      Expires:{' '}
+                      {invite.expiresAt
+                        ? new Date(invite.expiresAt).toLocaleDateString()
+                        : 'Never'}
+                      {' · '}
+                      Uses: {invite.useCount} /{' '}
+                      {invite.maxUses !== null ? invite.maxUses : '∞'}
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCreateInvite}
+                        disabled={inviteLoading}
+                        className="flex items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] px-3 py-2 text-sm font-medium text-[var(--color-fg)] hover:bg-[var(--color-surface-raised)] disabled:opacity-50 transition-colors"
+                      >
+                        <RefreshCw size={14} />
+                        Regenerate
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRevokeInvite}
+                        disabled={inviteLoading}
+                        className="flex items-center gap-1.5 rounded-lg border border-red-600/50 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-600 hover:text-white hover:border-red-600 dark:text-red-500 dark:border-red-500/50 dark:hover:bg-red-600 dark:hover:text-white dark:hover:border-red-600 disabled:opacity-50 transition-colors"
+                      >
+                        <Trash2 size={14} />
+                        Revoke
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  /* No active invite — creation form */
+                  <div className="space-y-3">
+                    <div className="flex gap-2">
+                      <select
+                        value={inviteRole}
+                        onChange={(e) =>
+                          setInviteRole(e.target.value as InviteRole)
+                        }
+                        className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-fg)] outline-none"
+                      >
+                        <option value="member">Member</option>
+                        <option value="viewer">Viewer</option>
+                      </select>
+                      <select
+                        value={inviteExpires}
+                        onChange={(e) =>
+                          setInviteExpires(e.target.value as InviteExpiration)
+                        }
+                        className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-fg)] outline-none"
+                      >
+                        <option value="24h">24 hours</option>
+                        <option value="7d">7 days</option>
+                        <option value="30d">30 days</option>
+                        <option value="never">Never</option>
+                      </select>
+                      <input
+                        type="number"
+                        min={1}
+                        value={inviteMaxUses}
+                        onChange={(e) => setInviteMaxUses(e.target.value)}
+                        placeholder="Unlimited"
+                        className="w-24 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-fg)] placeholder:text-[var(--color-muted)] outline-none focus:border-[var(--color-fg-muted)]"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCreateInvite}
+                      disabled={inviteLoading}
+                      className="flex items-center gap-1.5 rounded-lg bg-[var(--color-fg)] px-4 py-2 text-sm font-medium text-[var(--color-bg)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                    >
+                      <Link2 size={15} />
+                      Create invite link
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
