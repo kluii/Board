@@ -380,6 +380,42 @@ export const boardActivities = pgTable(
   ],
 )
 
+/**
+ * A board invite link. One active invite per board (unique on `boardId`).
+ * The `token` is a cryptographically random URL-safe string embedded in the
+ * invite URL (`/invite/<token>`). `role` is the role granted on accept.
+ * `expiresAt` null means never expires; `maxUses` null means unlimited.
+ */
+export const boardInvites = pgTable(
+  'board_invites',
+  {
+    id: text('id').primaryKey(),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    token: text('token').notNull().unique(),
+    role: text('role', { enum: ['member', 'viewer'] })
+      .notNull()
+      .default('member'),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    maxUses: integer('max_uses'),
+    useCount: integer('use_count').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('board_invites_board_id_unique').on(t.boardId),
+    index('board_invites_token_idx').on(t.token),
+  ],
+)
+
 /* -------------------------------------------------------------------------- */
 /*  Exported schema aggregate (for Better Auth Drizzle adapter)                */
 /* -------------------------------------------------------------------------- */
@@ -398,4 +434,5 @@ export const schema = {
   cardTags,
   cardAssignees,
   boardActivities,
+  boardInvites,
 }

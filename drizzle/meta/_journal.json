@@ -29,6 +29,13 @@
       "when": 1798033881189,
       "tag": "0003_add_board_activities",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798371466000,
+      "tag": "0004_add_board_invites",
+      "breakpoints": true
     }
   ]
 }
